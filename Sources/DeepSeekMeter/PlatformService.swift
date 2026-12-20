@@ -169,7 +169,9 @@ struct PlatformService {
         }
 
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            NSLog("[DeepSeekMeter] API \(path): HTTP \(http.statusCode)")
+            let headers = http.allHeaderFields.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+            let body = String(data: data.prefix(400), encoding: .utf8) ?? ""
+            NSLog("[DeepSeekMeter] API \(path): HTTP \(http.statusCode); headers=\(headers); body=\(body)")
             throw PlatformError.http(http.statusCode)
         }
 
@@ -207,6 +209,7 @@ struct PlatformService {
 
     private func ensureSuccess(_ code: Int, msg: String) throws {
         guard code == 0 else {
+            NSLog("[DeepSeekMeter] API error code=\(code) msg=\(msg)")
             throw PlatformError.api(code: code, msg: msg)
         }
     }

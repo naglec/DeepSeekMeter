@@ -205,6 +205,28 @@ final class AppModel: ObservableObject {
         return t
     }
 
+    /// Диагностика структуры токена без вывода самого секрета: длина, JWT-части, exp/iat.
+    private static func logTokenShape(_ token: String) {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        var info = "len=\(token.count) parts=\(parts.count) prefix=\(token.prefix(3))"
+        if parts.count == 3 {
+            var payload = String(parts[1])
+            while payload.count % 4 != 0 { payload += "=" }
+            payload = payload.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            if let data = Data(base64Encoded: payload),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let keys = obj.keys.sorted().joined(separator: ",")
+                let exp = obj["exp"].map { "\($0)" } ?? "nil"
+                let iat = obj["iat"].map { "\($0)" } ?? "nil"
+                info += " claims=[\(keys)] exp=\(exp) iat=\(iat)"
+                if let exp = obj["exp"] as? TimeInterval {
+                    info += " expDate=\(Date(timeIntervalSince1970: exp))"
+                }
+            }
+        }
+        NSLog("[DeepSeekMeter] token shape: \(info)")
+    }
+
     /// Сохраняет новый платформенный Token и сразу проверяет его; возвращает успех
     @discardableResult
     func savePlatformToken(_ token: String) async -> Bool {
@@ -213,6 +235,11 @@ final class AppModel: ObservableObject {
             usageError = PlatformError.emptyToken.message
             return false
         }
+        if trimmed.hasPrefix("sk-") {
+            usageError = "Похоже, это API-ключ (sk-…). Нужен userToken со страницы platform.deepseek.com: DevTools → Application → Local Storage → userToken → value (строка, начинающаяся на eyJ…)"
+            return false
+        }
+        Self.logTokenShape(trimmed)
         do {
             let user = try await platformService.fetchCurrentUser(token: trimmed)
             settings.platformToken = trimmed
