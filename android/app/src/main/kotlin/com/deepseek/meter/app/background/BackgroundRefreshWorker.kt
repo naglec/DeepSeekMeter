@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.deepseek.meter.app.KeystoreTokenStore
+import com.deepseek.meter.app.WafCookie
 import com.deepseek.meter.app.notification.LowBalanceNotifier
 import com.deepseek.meter.core.BackgroundRefreshDecision
 import com.deepseek.meter.core.LowBalancePolicy
@@ -34,6 +35,7 @@ class BackgroundRefreshWorker private constructor(
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        WafCookie.load(applicationContext)
         // 1. 防御性 early-return：开关关闭时直接成功、不联网（关闭后即使任务被系统调度也不打扰）
         if (!prefs.getBoolean(KEY_ALERTS_ENABLED, false)) return Result.success()
 
@@ -42,7 +44,7 @@ class BackgroundRefreshWorker private constructor(
             KeystoreTokenStore(applicationContext).loadToken()
         } catch (e: Exception) {
             // 仅记录固定文案，不输出 Token/密文（红线 3）
-            Log.w(TAG, "后台刷新：Token 读取失败，按未登录处理", e)
+            Log.w(TAG, "Фоновая проверка: не удалось прочитать токен, считаем что вход не выполнен", e)
             null
         }
         if (token.isNullOrEmpty()) return Result.success()

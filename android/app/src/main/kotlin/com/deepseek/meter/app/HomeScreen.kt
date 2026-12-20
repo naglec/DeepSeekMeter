@@ -76,7 +76,7 @@ fun HomeScreen(state: AppModel.State, controller: AppController, onLogin: () -> 
                 TrendSection(state, trendMetric, onMetricChange = { trendMetric = it })
                 if (state.status == DataStatus.STALE) {
                     Spacer(Modifier.height(12.dp))
-                    Text("数据可能过期（刷新失败，正在显示旧数据）", color = Color(0xFFB26A00), fontSize = 12.sp)
+                    Text("Данные могли устареть (ошибка обновления, показаны старые данные)", color = Color(0xFFB26A00), fontSize = 12.sp)
                 }
                 (state.lastError ?: state.usageError)?.let { error ->
                     Spacer(Modifier.height(12.dp))
@@ -86,7 +86,7 @@ fun HomeScreen(state: AppModel.State, controller: AppController, onLogin: () -> 
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            "数据来自 DeepSeek 官方平台接口，仅使用你自己的登录态，不向任何第三方上报",
+            "Данные получены из официального API DeepSeek; используется только ваша сессия, ничего не передаётся третьим лицам",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -101,7 +101,7 @@ private fun StatusRow(state: AppModel.State, controller: AppController) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         StatusPill(state)
         Spacer(Modifier.weight(1f))
-        val updateText = state.lastUpdate?.let { "更新于 " + timeText(it) } ?: ""
+        val updateText = state.lastUpdate?.let { "Обновлено " + timeText(it) } ?: ""
         Text(updateText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = { controller.refresh() }) {
@@ -117,12 +117,12 @@ private fun StatusRow(state: AppModel.State, controller: AppController) {
 @Composable
 private fun StatusPill(state: AppModel.State) {
     val (color, text) = when (state.status) {
-        DataStatus.FRESH -> Color(0xFF2E7D32) to "可用"
-        DataStatus.STALE -> Color(0xFFB26A00) to "数据可能过期"
-        DataStatus.ERROR -> Color(0xFFC62828) to "异常"
-        DataStatus.TOKEN_EXPIRED -> Color(0xFFC62828) to "已过期"
-        DataStatus.LOADING -> Color(0xFF757575) to "加载中"
-        DataStatus.NOT_LOGGED_IN -> Color(0xFF757575) to "未登录"
+        DataStatus.FRESH -> Color(0xFF2E7D32) to "ОК"
+        DataStatus.STALE -> Color(0xFFB26A00) to "Данные устарели"
+        DataStatus.ERROR -> Color(0xFFC62828) to "Ошибка"
+        DataStatus.TOKEN_EXPIRED -> Color(0xFFC62828) to "Сессия истекла"
+        DataStatus.LOADING -> Color(0xFF757575) to "Загрузка"
+        DataStatus.NOT_LOGGED_IN -> Color(0xFF757575) to "Нет входа"
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +153,7 @@ private fun BalanceHero(state: AppModel.State) {
             Modifier.background(Brush.linearGradient(gradient)).padding(20.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("账户余额", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Баланс аккаунта", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 Text(
                     state.currency,
@@ -172,9 +172,9 @@ private fun BalanceHero(state: AppModel.State) {
             )
             Spacer(Modifier.height(10.dp))
             Row {
-                HeroMiniStat("赠送", state.lastBalance?.granted, state.currency)
+                HeroMiniStat("Бонусный", state.lastBalance?.granted, state.currency)
                 Spacer(Modifier.width(24.dp))
-                HeroMiniStat("充值", state.lastBalance?.toppedUp, state.currency)
+                HeroMiniStat("Пополненный", state.lastBalance?.toppedUp, state.currency)
             }
         }
     }
@@ -203,25 +203,25 @@ private fun UsageSection(state: AppModel.State) {
                 val symbol = currencySymbol(state.currency)
                 Row {
                     Text(
-                        usage.year.toString() + "年" + usage.month.toString() + "月用量",
+                        "Расход за " + usage.month.toString() + "." + usage.year.toString(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.weight(1f))
-                    Text("累计 " + symbol + format(usage.totalCost), fontWeight = FontWeight.SemiBold)
+                    Text("Итого " + symbol + format(usage.totalCost), fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(12.dp))
                 val today = usage.tokens(Date())
                 Row {
-                    StatCell("今日费用", symbol + format(usage.cost(Date())), Modifier.weight(1f))
-                    StatCell("今日请求", countString(today.requests), Modifier.weight(1f))
-                    StatCell("今日输出", tokenString(today.response), Modifier.weight(1f))
+                    StatCell("Расход сегодня", symbol + format(usage.cost(Date())), Modifier.weight(1f))
+                    StatCell("Запросы сегодня", countString(today.requests), Modifier.weight(1f))
+                    StatCell("Вывод сегодня", tokenString(today.response), Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Row {
-                    StatCell("本月请求", countString(usage.totalRequests), Modifier.weight(1f))
-                    StatCell("本月输出", tokenString(usage.responseTokens), Modifier.weight(1f))
-                    StatCell("缓存命中", tokenString(usage.cacheHitTokens), Modifier.weight(1f))
+                    StatCell("Запросы за месяц", countString(usage.totalRequests), Modifier.weight(1f))
+                    StatCell("Вывод за месяц", tokenString(usage.responseTokens), Modifier.weight(1f))
+                    StatCell("Кэш-хит", tokenString(usage.cacheHitTokens), Modifier.weight(1f))
                 }
                 val activeModels = usage.amountModels.filter { it.requests > 0 }
                 if (activeModels.isNotEmpty()) {
@@ -233,7 +233,7 @@ private fun UsageSection(state: AppModel.State) {
                 }
             } else if (state.usageError != null) {
                 Text(
-                    if (state.tokenExpired) "平台登录已过期，请重新登录" else (state.usageError ?: ""),
+                    if (state.tokenExpired) "Сессия истекла, войдите снова" else (state.usageError ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -241,10 +241,10 @@ private fun UsageSection(state: AppModel.State) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("加载用量…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Text("Загрузка расхода…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
             } else {
-                Text("登录后显示余额与用量明细", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text("Войдите, чтобы видеть баланс и расход", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
     }
@@ -269,7 +269,7 @@ private fun ModelRow(item: ModelUsage, usage: MonthUsage, symbol: String) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            countString(item.requests) + " 次 · " + symbol + format(cost),
+            countString(item.requests) + " запр. · " + symbol + format(cost),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline
         )
@@ -278,7 +278,7 @@ private fun ModelRow(item: ModelUsage, usage: MonthUsage, symbol: String) {
 
 // MARK: - Token 趋势
 
-enum class TrendMetric(val label: String) { OUTPUT("输出"), CACHE_HIT("缓存命中"), TOTAL("总量") }
+enum class TrendMetric(val label: String) { OUTPUT("Вывод"), CACHE_HIT("Кэш"), TOTAL("Всего") }
 
 @Composable
 private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricChange: (TrendMetric) -> Unit) {
@@ -286,7 +286,7 @@ private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricCha
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Token 用量趋势", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Динамика токенов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 TrendMetric.values().forEach { m ->
                     FilterChip(
@@ -301,7 +301,7 @@ private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricCha
             if (usage != null) {
                 val entries = dailyEntries(usage, metric)
                 if (entries.isEmpty()) {
-                    Text("本月暂无用量数据", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Text("Нет данных за этот месяц", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 } else {
                     TokenDailyChart(entries, Modifier.fillMaxWidth().height(150.dp))
                     Spacer(Modifier.height(6.dp))
@@ -309,12 +309,12 @@ private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricCha
                         val todayKey = dayFormatter.format(Date())
                         val todayVal = usage.amountDays.firstOrNull { it.date == todayKey }
                             ?.let { dailyValue(it, metric) } ?: 0.0
-                        Text("今日 " + tokenString(todayVal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                        Text("Сегодня " + tokenString(todayVal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.weight(1f))
                         val peak = entries.maxByOrNull { it.second }
                         if (peak != null) {
                             Text(
-                                "峰值 " + tokenString(peak.second) + "（" + dayLabel(peak.first) + "）",
+                                "Пик " + tokenString(peak.second) + " (" + dayLabel(peak.first) + ")",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -322,7 +322,7 @@ private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricCha
                     }
                 }
             } else if (state.usageError == null && !state.fetching) {
-                Text("登录后查看 Token 用量趋势", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text("Войдите, чтобы видеть динамику токенов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
     }
@@ -370,11 +370,11 @@ private fun LoginCard(onLogin: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🐳", fontSize = 40.sp)
             Spacer(Modifier.height(8.dp))
-            Text("登录后查看余额与用量", fontWeight = FontWeight.SemiBold)
+            Text("Войдите, чтобы видеть баланс и расход", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text("内嵌官方登录页，登录一次自动获取登录态", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text("Встроенная официальная страница входа: войдите один раз — сессия сохранится автоматически", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onLogin) { Text("一键登录") }
+            Button(onClick = onLogin) { Text("Войти") }
         }
     }
 }
@@ -385,11 +385,11 @@ private fun ExpiredCard(onLogin: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("⚠️", fontSize = 40.sp)
             Spacer(Modifier.height(8.dp))
-            Text("登录已过期，请重新登录", fontWeight = FontWeight.SemiBold)
+            Text("Сессия истекла, войдите снова", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text("平台 Token 无效或已过期", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text("Токен платформы недействителен или истёк", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onLogin) { Text("重新登录") }
+            Button(onClick = onLogin) { Text("Войти снова") }
         }
     }
 }
@@ -414,12 +414,12 @@ private fun dayLabel(dateKey: String): String {
     if (dayOnly != null) {
         val cal = Calendar.getInstance()
         cal.set(Calendar.DAY_OF_MONTH, dayOnly)
-        return (cal.get(Calendar.MONTH) + 1).toString() + "月" + dayOnly.toString() + "日"
+        return dayOnly.toString() + "." + (cal.get(Calendar.MONTH) + 1).toString()
     }
     val f = dayFormatter
     val date = f.parse(dateKey) ?: return dateKey
     val cal = Calendar.getInstance().apply { time = date }
-    return (cal.get(Calendar.MONTH) + 1).toString() + "月" + cal.get(Calendar.DAY_OF_MONTH).toString() + "日"
+    return cal.get(Calendar.DAY_OF_MONTH).toString() + "." + (cal.get(Calendar.MONTH) + 1).toString()
 }
 
 private fun dailyValue(day: UsageDay, metric: TrendMetric): Double {

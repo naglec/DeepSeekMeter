@@ -11,9 +11,10 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     private var isChecking = false
     private var tokenReceived = false
     private var lastSignature = ""
+    private var lastAttempt: Date?
 
     private let dataStore = WKWebsiteDataStore.nonPersistent()
-    private let statusLabel = NSTextField(labelWithString: "正在打开官方登录页…")
+    private let statusLabel = NSTextField(labelWithString: "Открываем официальную страницу входа…")
     private let platformService = PlatformService()
 
     private let onToken: (String, String) -> Void
@@ -42,7 +43,7 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
             backing: .buffered,
             defer: false
         )
-        window.title = "登录 DeepSeek 平台"
+        window.title = "Вход в DeepSeek"
         window.isReleasedWhenClosed = false
         window.delegate = self
 
@@ -89,10 +90,11 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         guard !isChecking, !tokenReceived, let webView else { return }
         // 只在 DeepSeek 官方域名执行 localStorage Token 扫描，避免在第三方页面读取登录数据
         guard Self.isDeepSeekDomain(webView.url) else {
-            setStatus("请在官方登录页登录…")
+            setStatus("Войдите на официальной странице…")
             return
         }
         isChecking = true
+        captureWafCookie()
         let js = """
 (() => {
   try {
@@ -113,7 +115,7 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
                 defer { self.isChecking = false }
                 guard !self.tokenReceived else { return }
                 if let error {
-                    self.setStatus("页面未就绪（\(error.localizedDescription)），等待登录…")
+                    self.setStatus("Страница не готова (\(error.localizedDescription)), ждём вход…")
                     return
                 }
                 guard let str = result as? String,
@@ -121,21 +123,27 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       json["ok"] as? Bool == true,
                       let pairs = json["data"] as? [String: Any] else {
-                    self.setStatus("尚未就绪，等待登录完成…")
+                    self.setStatus("Ещё не готово, ждём завершения входа…")
                     return
                 }
                 let signature = Self.storageSignature(pairs)
-                if signature == self.lastSignature {
-                    self.setStatus("等待登录完成…")
-                    return
+                if signature != self.lastSignature {
+                    self.lastSignature = signature
+                    self.lastAttempt = nil
                 }
-                self.lastSignature = signature
                 let candidates = Self.tokenCandidates(from: pairs)
                 if candidates.isEmpty {
-                    self.setStatus("等待登录完成…")
+                    self.setStatus("Ожидание входа…")
                     return
                 }
-                self.setStatus("检测到登录信息，校验中…")
+                // Повторяем проверку не чаще раза в 5 секунд: если проверка не удалась
+                // (например, истёк WAF-cookie), она повторится автоматически.
+                if let last = self.lastAttempt, Date().timeIntervalSince(last) < 5 {
+                    self.setStatus("Ожидание входа…")
+                    return
+                }
+                self.lastAttempt = Date()
+                self.setStatus("Данные входа найдены, проверка…")
                 NSLog("[DeepSeekMeter] login: candidates = \(candidates.count)")
                 await self.validate(candidates: candidates)
             }
@@ -195,16 +203,16 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
             do {
                 let user = try await platformService.fetchCurrentUser(token: token)
                 tokenReceived = true
-                setStatus("已获取 Token ✓")
+                setStatus("Токен получен ✓")
                 stopPolling()
                 close()
                 onToken(token, user.email)
                 return
             } catch {
-                NSLog("[DeepSeekMeter] login: 候选校验失败 - \(error.localizedDescription)")
+                NSLog("[DeepSeekMeter] login: проверка кандидата не удалась - \(error.localizedDescription)")
             }
         }
-        setStatus("校验未通过，稍后自动重试…")
+        setStatus("Проверка не пройдена, повторим позже…")
     }
 
     // MARK: - 窗口
@@ -243,7 +251,7 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
             backing: .buffered,
             defer: false
         )
-        window.title = "DeepSeek 登录"
+        window.title = "Вход DeepSeek"
         window.contentView = popup
         window.isReleasedWhenClosed = false
         window.center()
@@ -253,6 +261,18 @@ final class LoginWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        captureWafCookie()
         checkToken()
+    }
+
+    /// Сохраняет aws-waf-token из WKWebView в UserDefaults: URLSession-запросы к API
+    /// без него получают HTTP 202 (AWS WAF challenge).
+    private func captureWafCookie() {
+        guard let webView else { return }
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            if let cookie = cookies.first(where: { $0.name == "aws-waf-token" }) {
+                WafCookieStore.save(cookie)
+            }
+        }
     }
 }

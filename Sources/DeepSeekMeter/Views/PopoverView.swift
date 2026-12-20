@@ -5,6 +5,9 @@ import AppKit
 struct PopoverView: View {
     @ObservedObject var model: AppModel
     @State private var trendMetric: TrendMetric = .output
+    @State private var showTokenInput = false
+    @State private var manualToken = ""
+    @State private var tokenSaving = false
 
     private var balance: BalanceInfo? { model.lastBalance }
 
@@ -72,12 +75,12 @@ struct PopoverView: View {
 
     private var statusText: String {
         switch model.status {
-        case .fresh: return "可用"
-        case .stale: return "数据可能过期"
-        case .error: return "异常"
-        case .tokenExpired: return "已过期"
-        case .loading: return "加载中"
-        case .notLoggedIn: return "未登录"
+        case .fresh: return "ОК"
+        case .stale: return "Данные устарели"
+        case .error: return "Ошибка"
+        case .tokenExpired: return "Сессия истекла"
+        case .loading: return "Загрузка"
+        case .notLoggedIn: return "Нет входа"
         }
     }
 
@@ -86,7 +89,7 @@ struct PopoverView: View {
     private var balanceSection: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("总余额")
+                Text("Общий баланс")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -100,15 +103,15 @@ struct PopoverView: View {
                         .animation(.snappy, value: balance?.total)
                 }
                 if let currency = balance?.currency {
-                    Text("币种：\(currency)")
+                    Text("Валюта: \(currency)")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 8) {
-                miniStat(title: "赠送余额", value: balance?.granted, currency: balance?.currency)
-                miniStat(title: "充值余额", value: balance?.toppedUp, currency: balance?.currency)
+                miniStat(title: "Бонусный", value: balance?.granted, currency: balance?.currency)
+                miniStat(title: "Пополненный", value: balance?.toppedUp, currency: balance?.currency)
             }
         }
     }
@@ -134,24 +137,24 @@ struct PopoverView: View {
             } else if let usage = model.monthUsage {
                 let symbol = currencySymbol(model.currency)
                 HStack(spacing: 6) {
-                    Text("\(usage.year)年\(usage.month)月用量")
+                    Text("Расход за \(usage.month).\(usage.year)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("累计 \(symbol)\(format(usage.totalCost))")
+                    Text("Итого \(symbol)\(format(usage.totalCost))")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                 }
                 HStack(spacing: 10) {
-                    statCell(title: "今日费用", value: "\(symbol)\(format(usage.cost(on: Date())))")
+                    statCell(title: "Расход сегодня", value: "\(symbol)\(format(usage.cost(on: Date())))")
                     let today = usage.tokens(on: Date())
-                    statCell(title: "今日请求", value: Self.countString(today.requests))
-                    statCell(title: "今日输出", value: Self.tokenString(today.response))
+                    statCell(title: "Запросы сегодня", value: Self.countString(today.requests))
+                    statCell(title: "Вывод сегодня", value: Self.tokenString(today.response))
                 }
                 HStack(spacing: 10) {
-                    statCell(title: "本月请求", value: Self.countString(usage.totalRequests))
-                    statCell(title: "本月输出", value: Self.tokenString(usage.responseTokens))
-                    statCell(title: "缓存命中", value: Self.tokenString(usage.cacheHitTokens))
+                    statCell(title: "Запросы за месяц", value: Self.countString(usage.totalRequests))
+                    statCell(title: "Вывод за месяц", value: Self.tokenString(usage.responseTokens))
+                    statCell(title: "Кэш-хит", value: Self.tokenString(usage.cacheHitTokens))
                 }
                 ForEach(usage.amountModels.filter { $0.requests > 0 }) { item in
                     HStack {
@@ -161,7 +164,7 @@ struct PopoverView: View {
                         Spacer()
                         let cost = usage.costModels.first(where: { $0.model == item.model })?
                             .usage.reduce(0) { $0 + $1.value } ?? 0
-                        Text("\(Self.countString(item.requests)) 次 · \(symbol)\(format(cost))")
+                        Text("\(Self.countString(item.requests)) запр. · \(symbol)\(format(cost))")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -172,7 +175,7 @@ struct PopoverView: View {
                 HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("加载用量…")
+                    Text("Загрузка расхода…")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 }
@@ -189,7 +192,7 @@ struct PopoverView: View {
             HStack(spacing: 6) {
                 Image(systemName: "person.badge.key")
                     .foregroundStyle(.secondary)
-                Text("登录后显示余额与用量明细")
+                Text("Войдите, чтобы видеть баланс и расход")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
@@ -197,7 +200,7 @@ struct PopoverView: View {
             Button {
                 model.beginPlatformLogin()
             } label: {
-                Label("一键登录", systemImage: "arrow.right.circle")
+                Label("Войти", systemImage: "arrow.right.circle")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
@@ -209,7 +212,7 @@ struct PopoverView: View {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Text(model.platformTokenExpired ? "平台登录已过期，请重新登录" : (model.usageError ?? "用量获取失败"))
+                Text(model.platformTokenExpired ? "Сессия истекла, войдите снова" : (model.usageError ?? "Не удалось получить расход"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +221,7 @@ struct PopoverView: View {
             Button {
                 model.beginPlatformLogin()
             } label: {
-                Label("重新登录", systemImage: "arrow.clockwise.circle")
+                Label("Войти снова", systemImage: "arrow.clockwise.circle")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -244,7 +247,7 @@ struct PopoverView: View {
     private var tokenTrendSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("Token 用量趋势")
+                Text("Динамика токенов")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -262,24 +265,24 @@ struct PopoverView: View {
             if let usage = model.monthUsage {
                 let entries = tokenDailyEntries(usage: usage, metric: trendMetric)
                 if entries.isEmpty {
-                    Text("本月暂无用量数据")
+                    Text("Нет данных за этот месяц")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 } else {
                     TokenDailyChart(entries: entries)
                         .frame(height: 42)
                     HStack(spacing: 4) {
-                        Text("今日 \(Self.tokenString(dailyValue(usage: usage, on: Date(), metric: trendMetric)))")
+                        Text("Сегодня \(Self.tokenString(dailyValue(usage: usage, on: Date(), metric: trendMetric)))")
                         Spacer()
                         if let peak = entries.max(by: { $0.value < $1.value }) {
-                            Text("峰值 \(Self.tokenString(peak.value))（\(Self.dayLabel(peak.date))）")
+                            Text("Пик \(Self.tokenString(peak.value)) (\(Self.dayLabel(peak.date)))")
                         }
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }
             } else if model.usageError == nil && !model.isFetching {
-                Text("登录后查看 Token 用量趋势")
+                Text("Войдите, чтобы видеть динамику токенов")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -310,20 +313,23 @@ struct PopoverView: View {
         VStack(spacing: 12) {
             // 平台 Token（一键登录）
             HStack(spacing: 8) {
-                Text("平台账号")
+                Text("Аккаунт")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(width: 58, alignment: .leading)
                 if model.settings.platformToken.isEmpty {
-                    Text("未登录")
+                    Text("Нет входа")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("登录") { model.beginPlatformLogin() }
+                    Button("Токен") { showTokenInput.toggle() }
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                    Button("Войти") { model.beginPlatformLogin() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                 } else {
-                    Text("已登录 ✓")
+                    Text("Вход выполнен ✓")
                         .font(.caption)
                         .foregroundStyle(.green)
                     if !model.settings.platformUserName.isEmpty {
@@ -333,15 +339,53 @@ struct PopoverView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button("重新登录") { model.beginPlatformLogin() }
+                    Button("Токен") { showTokenInput.toggle() }
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                    Button("Войти снова") { model.beginPlatformLogin() }
                         .buttonStyle(.link)
                         .controlSize(.small)
                 }
             }
 
+            if showTokenInput {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Вставьте токен userToken из localStorage на platform.deepseek.com (DevTools → Application → Local Storage)")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SecureField("Токен платформы", text: $manualToken)
+                        .textFieldStyle(.roundedBorder)
+                        .controlSize(.small)
+                    HStack(spacing: 8) {
+                        Button(tokenSaving ? "Проверка…" : "Сохранить") {
+                            let token = manualToken
+                            tokenSaving = true
+                            Task { @MainActor in
+                                let ok = await model.savePlatformToken(token)
+                                tokenSaving = false
+                                if ok {
+                                    manualToken = ""
+                                    showTokenInput = false
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(tokenSaving || manualToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Отмена") {
+                            manualToken = ""
+                            showTokenInput = false
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
             // 刷新间隔
             HStack(spacing: 8) {
-                Text("刷新间隔")
+                Text("Интервал")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(width: 58, alignment: .leading)
@@ -358,7 +402,7 @@ struct PopoverView: View {
 
             // 开机自启
             HStack(spacing: 8) {
-                Text("开机自启")
+                Text("Автозапуск")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(width: 58, alignment: .leading)
@@ -391,11 +435,11 @@ struct PopoverView: View {
 
     private static func intervalLabel(_ interval: TimeInterval) -> String {
         switch interval {
-        case 15: return "15秒"
-        case 30: return "30秒"
-        case 60: return "1分"
-        case 300: return "5分"
-        case 600: return "10分"
+        case 15: return "15с"
+        case 30: return "30с"
+        case 60: return "1м"
+        case 300: return "5м"
+        case 600: return "10м"
         default: return "\(Int(interval))s"
         }
     }
@@ -407,7 +451,7 @@ struct PopoverView: View {
             Button {
                 model.refresh()
             } label: {
-                Label(model.isFetching ? "刷新中…" : "刷新", systemImage: "arrow.clockwise")
+                Label(model.isFetching ? "Обновление…" : "Обновить", systemImage: "arrow.clockwise")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -416,13 +460,13 @@ struct PopoverView: View {
             Spacer()
 
             if !model.settings.platformToken.isEmpty {
-                Button("退出登录") { model.clearPlatformToken() }
+                Button("Выйти из аккаунта") { model.clearPlatformToken() }
                     .buttonStyle(.plain)
                     .controlSize(.small)
                     .foregroundStyle(.secondary)
             }
 
-            Button("退出") { NSApp.terminate(nil) }
+            Button("Выход") { NSApp.terminate(nil) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
         }
@@ -437,8 +481,8 @@ struct PopoverView: View {
     }
 
     private static func tokenString(_ n: Double) -> String {
-        if n >= 1e8 { return String(format: "%.2f亿", n / 1e8) }
-        if n >= 1e4 { return String(format: "%.1f万", n / 1e4) }
+        if n >= 1e8 { return String(format: "%.2f млн", n / 1e8) }
+        if n >= 1e4 { return String(format: "%.1f тыс", n / 1e4) }
         return format(n)
     }
 
@@ -479,14 +523,14 @@ struct PopoverView: View {
 
     private static func dayLabel(_ date: Date) -> String {
         let cal = Calendar.current
-        return "\(cal.component(.month, from: date))月\(cal.component(.day, from: date))日"
+        return "\(cal.component(.day, from: date)).\(cal.component(.month, from: date))"
     }
 }
 
 /// Token 趋势指标
 enum TrendMetric: String, CaseIterable, Identifiable {
-    case output = "输出"
-    case cacheHit = "缓存命中"
-    case total = "总量"
+    case output = "Вывод"
+    case cacheHit = "Кэш"
+    case total = "Всего"
     var id: String { rawValue }
 }

@@ -143,15 +143,15 @@ final class StatusItemController: NSObject {
         guard let model else { return "DeepSeek Meter" }
         switch model.status {
         case .tokenExpired:
-            return "登录已过期，点击重新登录"
+            return "Сессия истекла, нажмите для входа"
         case .error:
-            return model.lastError ?? "获取失败"
+            return model.lastError ?? "Ошибка получения"
         case .stale:
-            var stale = model.lastError ?? "数据可能已过期"
+            var stale = model.lastError ?? "Данные могли устареть"
             if let lastUpdate = model.lastUpdate {
                 let formatter = DateFormatter()
                 formatter.dateFormat = "HH:mm:ss"
-                stale += " · 最后成功 \(formatter.string(from: lastUpdate))"
+                stale += " · последний успех \(formatter.string(from: lastUpdate))"
             }
             return stale
         default:
@@ -162,6 +162,6 @@ final class StatusItemController: NSObject {
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"
-        return "DeepSeek Meter · 最后更新 \(formatter.string(from: lastUpdate))"
+        return "DeepSeek Meter · обновлено \(formatter.string(from: lastUpdate))"
     }
 }

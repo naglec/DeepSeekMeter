@@ -24,8 +24,8 @@ fun currencySymbol(code: String): String {
 /** Token/数量展示：亿/万单位（对齐 iOS HomeView.tokenString） */
 fun tokenString(n: Double): String {
     return when {
-        n >= 1e8 -> String.format(Locale.US, "%.2f亿", n / 1e8)
-        n >= 1e4 -> String.format(Locale.US, "%.1f万", n / 1e4)
+        n >= 1e8 -> String.format(Locale.US, "%.2f млн", n / 1e8)
+        n >= 1e4 -> String.format(Locale.US, "%.1f тыс", n / 1e4)
         else -> format(n)
     }
 }

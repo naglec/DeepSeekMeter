@@ -110,12 +110,12 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("设置", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Настройки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("账号", style = MaterialTheme.typography.titleMedium)
+                Text("Аккаунт", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 state.userName?.takeIf { it.isNotEmpty() }?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
@@ -123,11 +123,11 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
                 }
                 Row {
                     if (state.status == DataStatus.NOT_LOGGED_IN) {
-                        Button(onClick = onLogin) { Text("登录") }
+                        Button(onClick = onLogin) { Text("Войти") }
                     } else {
-                        OutlinedButton(onClick = onLogin) { Text("重新登录") }
+                        OutlinedButton(onClick = onLogin) { Text("Войти снова") }
                         Spacer(Modifier.width(12.dp))
-                        Button(onClick = { controller.clearToken() }) { Text("退出登录") }
+                        Button(onClick = { controller.clearToken() }) { Text("Выйти из аккаунта") }
                     }
                 }
             }
@@ -136,14 +136,14 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("自动刷新", style = MaterialTheme.typography.titleMedium)
+                Text("Автообновление", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 val options = listOf(
-                    15L to "15秒",
-                    30L to "30秒",
-                    60L to "1分钟",
-                    300L to "5分钟",
-                    600L to "10分钟"
+                    15L to "15 секунд",
+                    30L to "30 секунд",
+                    60L to "1 минута",
+                    300L to "5 минут",
+                    600L to "10 минут"
                 )
                 Column {
                     options.forEach { (seconds, label) ->
@@ -171,11 +171,11 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("通知", style = MaterialTheme.typography.titleMedium)
+                Text("Уведомления", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "低余额提醒：余额低于 " + format(LowBalancePolicy.DEFAULT_THRESHOLD) + "（当前币种单位）时本地通知，纯本地无推送",
+                        "Напоминание о низком балансе: локальное уведомление, когда баланс ниже " + format(LowBalancePolicy.DEFAULT_THRESHOLD) + " (в единицах валюты); без push-сервера",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.weight(1f)
@@ -189,14 +189,14 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (permissionDenialCount >= 2)
-                            "通知权限已关闭：请在系统设置中允许 DeepSeekMeter 通知后重试"
+                            "Уведомления отключены: разрешите уведомления DeepSeekMeter в настройках системы и повторите"
                         else
-                            "通知权限被拒绝：可再次点击开关重试，或打开系统设置开启",
+                            "Доступ к уведомлениям отклонён: нажмите переключатель ещё раз или включите в настройках системы",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                     TextButton(onClick = { notifier.openNotificationSettings() }) {
-                        Text("打开系统通知设置")
+                        Text("Открыть настройки уведомлений")
                     }
                 }
                 // QA 入口（仅 debug 构建）：低余额通知管线真机验证用——
@@ -204,12 +204,12 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
                 if (BuildConfig.DEBUG) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "QA：发送一条测试低余额通知（仅 debug 构建显示）",
+                        "QA: отправить тестовое уведомление о низком балансе (только debug)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.outline
                     )
                     TextButton(onClick = { notifier.notifyLowBalance(0.5, "CNY") }) {
-                        Text("发送测试通知")
+                        Text("Отправить тестовое уведомление")
                     }
                 }
             }
@@ -218,10 +218,10 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("隐私", style = MaterialTheme.typography.titleMedium)
+                Text("Конфиденциальность", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "所有数据来自 DeepSeek 官方平台接口，使用你自己的登录态，不会发送到任何第三方。Token 使用 Android Keystore 加密后保存在本机，「退出登录」可随时清除。",
+                    "Все данные получены из официального API DeepSeek с использованием вашей сессии и не отправляются третьим лицам. Токен хранится локально в зашифрованном виде через Android Keystore; «Выйти из аккаунта» удаляет его в любой момент.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline
                 )

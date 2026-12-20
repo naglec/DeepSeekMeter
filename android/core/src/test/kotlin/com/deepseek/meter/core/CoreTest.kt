@@ -32,8 +32,8 @@ class CoreTest {
         assertEquals("£", currencySymbol("GBP"))
         assertEquals("XXX", currencySymbol("XXX"))
         assertEquals("311932800.0", format(311932800.0))
-        assertEquals("1.20亿", tokenString(120_000_000.0))
-        assertEquals("3.4万", tokenString(34_000.0))
+        assertEquals("1.20 млн", tokenString(120_000_000.0))
+        assertEquals("3.4 тыс", tokenString(34_000.0))
     }
 
     // 1.5 平台时区（北京时间计日）

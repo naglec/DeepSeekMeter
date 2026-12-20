@@ -85,7 +85,7 @@ final class AppModel: ObservableObject {
             guard let wallet = summary.normalWallets.first else {
                 // 接口成功但钱包列表为空：识别为明确空状态，不保留旧余额
                 lastBalance = nil
-                lastError = "余额数据为空"
+                lastError = "Данные баланса пусты"
                 return
             }
             let bonus = summary.bonusWallets.first?.value ?? 0
@@ -123,7 +123,7 @@ final class AppModel: ObservableObject {
             guard let start = calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: 1)),
                   let end = calendar.date(byAdding: .month, value: 1, to: start) else {
                 // 纯日历计算理论上必然成功，防御性兜底
-                throw PlatformError.api(code: -1, msg: "无法计算本月时间范围")
+                throw PlatformError.api(code: -1, msg: "Не удалось вычислить период месяца")
             }
             // 与 MonthUsage.platformCalendar 单一数据源，避免口径漂移
             let tz = MonthUsage.platformTimeZone.secondsFromGMT()

@@ -73,7 +73,7 @@ class AppModel(
     fun savePlatformToken(newToken: String): Boolean {
         val trimmed = newToken.trim()
         if (trimmed.isEmpty()) {
-            publish(state.copy(usageError = "请先在设置中填写平台 Token"))
+            publish(state.copy(usageError = "Сначала укажите токен платформы в настройках"))
             return false
         }
         return try {
@@ -111,7 +111,7 @@ class AppModel(
             val summary = platformService.fetchSummary(token)
             val wallet = summary.normalWallets.firstOrNull()
             if (wallet == null) {
-                publish(state.copy(lastBalance = null, lastError = "余额数据为空"))
+                publish(state.copy(lastBalance = null, lastError = "Данные баланса пусты"))
                 return
             }
             val bonus = summary.bonusWallets.firstOrNull()?.value ?: 0.0

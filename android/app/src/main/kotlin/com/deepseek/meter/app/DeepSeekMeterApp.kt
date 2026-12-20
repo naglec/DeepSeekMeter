@@ -43,13 +43,13 @@ fun DeepSeekMeterApp(controller: AppController) {
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Text("🏠") },
-                    label = { Text("主页") }
+                    label = { Text("Главная") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Text("⚙️") },
-                    label = { Text("设置") }
+                    label = { Text("Настройки") }
                 )
             }
         }

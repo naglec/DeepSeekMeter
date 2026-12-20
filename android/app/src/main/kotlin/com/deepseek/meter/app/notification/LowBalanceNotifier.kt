@@ -28,7 +28,7 @@ class LowBalanceNotifier(private val context: Context) {
         val m = manager ?: return
         m.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "账户余额低于 " + format(LowBalancePolicy.DEFAULT_THRESHOLD) + "（当前币种单位）时提醒"
+                description = "Уведомлять, когда баланс ниже " + format(LowBalancePolicy.DEFAULT_THRESHOLD) + " (в единицах валюты)"
             }
         )
     }
@@ -54,8 +54,8 @@ class LowBalanceNotifier(private val context: Context) {
         val thresholdText = symbol + format(LowBalancePolicy.DEFAULT_THRESHOLD)
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_balance)
-            .setContentTitle("余额不足提醒")
-            .setContentText("当前余额 $balanceText，低于 $thresholdText")
+            .setContentTitle("Низкий баланс")
+            .setContentText("Текущий баланс $balanceText, ниже $thresholdText")
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
@@ -73,7 +73,7 @@ class LowBalanceNotifier(private val context: Context) {
 
     companion object {
         const val CHANNEL_ID = "deepseek-meter-low-balance"
-        private const val CHANNEL_NAME = "低余额提醒"
+        private const val CHANNEL_NAME = "Низкий баланс"
         private const val NOTIFICATION_ID = 1001
     }
 }

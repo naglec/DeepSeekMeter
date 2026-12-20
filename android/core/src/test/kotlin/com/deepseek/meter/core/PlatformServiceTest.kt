@@ -52,7 +52,7 @@ class PlatformServiceTest {
     @Test
     fun emptyToken() {
         val service = PlatformService(StubHttp())
-        assertPlatformError(PlatformErrorKind.EMPTY_TOKEN, "请先在设置中填写平台 Token") {
+        assertPlatformError(PlatformErrorKind.EMPTY_TOKEN, "Сначала укажите токен платформы в настройках") {
             service.fetchCurrentUser("  ")
         }
     }
@@ -61,7 +61,7 @@ class PlatformServiceTest {
     fun expiredBizCode() {
         val expired = """{"code":0,"msg":"","data":{"biz_code":40002,"biz_msg":"token 失效","biz_data":null}}"""
         val service = PlatformService(StubHttp { _, _ -> PlatformHttpResponse(200, expired) })
-        assertPlatformError(PlatformErrorKind.API, "平台 Token 无效或已过期，请重新获取") {
+        assertPlatformError(PlatformErrorKind.API, "Токен платформы недействителен или истёк") {
             service.fetchCurrentUser("bad")
         }
     }
@@ -69,7 +69,7 @@ class PlatformServiceTest {
     @Test
     fun httpError() {
         val service = PlatformService(StubHttp { _, _ -> PlatformHttpResponse(500, "") })
-        assertPlatformError(PlatformErrorKind.HTTP, "用量获取失败（HTTP 500）") {
+        assertPlatformError(PlatformErrorKind.HTTP, "Ошибка получения расхода (HTTP 500)") {
             service.fetchCurrentUser("bad")
         }
     }
@@ -82,7 +82,7 @@ class PlatformServiceTest {
             fail("应抛出 PlatformException")
         } catch (e: PlatformException) {
             assertEquals(PlatformErrorKind.DECODING, e.kind)
-            assertTrue(e.message.startsWith("用量解析失败："))
+            assertTrue(e.message.startsWith("Ошибка разбора расхода:"))
         }
     }
 }

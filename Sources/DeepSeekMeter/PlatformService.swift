@@ -13,18 +13,21 @@ enum PlatformError: LocalizedError {
     var message: String {
         switch self {
         case .emptyToken:
-            return "请先在设置中填写平台 Token"
+            return "Сначала укажите токен платформы в настройках"
         case .network(let detail):
-            return "用量获取失败：\(detail)"
+            return "Ошибка получения расхода: \(detail)"
         case .http(let code):
-            return "用量获取失败（HTTP \(code)）"
+            if code == 202 {
+                return "Не удалось пройти проверку безопасности DeepSeek (HTTP 202)"
+            }
+            return "Ошибка получения расхода (HTTP \(code))"
         case .api(let code, let msg):
             if code == 40002 || code == 40003 {
-                return "平台 Token 无效或已过期，请重新获取"
+                return "Токен платформы недействителен или истёк"
             }
-            return "平台接口错误（\(code)）：\(msg)"
+            return "Ошибка API платформы (\(code)): \(msg)"
         case .decoding(let detail):
-            return "用量解析失败：\(detail)"
+            return "Ошибка разбора расхода: \(detail)"
         }
     }
 }
@@ -62,11 +65,11 @@ struct PlatformService {
         let response: CurrentUserResponse = try await get("/auth-api/v0/users/current", token: token)
         try ensureSuccess(response.code, msg: response.msg)
         guard let data = response.data else {
-            throw PlatformError.api(code: response.code, msg: "用户信息为空")
+            throw PlatformError.api(code: response.code, msg: "Данные пользователя пусты")
         }
         try ensureBizSuccess(data.bizCode, msg: data.bizMsg)
         guard let user = data.bizData else {
-            throw PlatformError.api(code: response.code, msg: "用户信息为空")
+            throw PlatformError.api(code: response.code, msg: "Данные пользователя пусты")
         }
         return (user.email ?? "", user.currency ?? "CNY")
     }
@@ -86,11 +89,11 @@ struct PlatformService {
         let response: SummaryResponse = try await get("/api/v0/users/get_user_summary", token: token)
         try ensureSuccess(response.code, msg: response.msg)
         guard let data = response.data else {
-            throw PlatformError.api(code: response.code, msg: "summary 为空")
+            throw PlatformError.api(code: response.code, msg: "summary пуст")
         }
         try ensureBizSuccess(data.bizCode, msg: data.bizMsg)
         guard let bizData = data.bizData else {
-            throw PlatformError.api(code: response.code, msg: "summary 为空")
+            throw PlatformError.api(code: response.code, msg: "summary пуст")
         }
         return bizData
     }
@@ -111,11 +114,11 @@ struct PlatformService {
         let response: Resp = try await get("/api/v0/usage/by_api_key/amount?start=\(start)&end=\(end)&tz=\(tz)&bucket=86400", token: token)
         try ensureSuccess(response.code, msg: response.msg)
         guard let data = response.data else {
-            throw PlatformError.api(code: response.code, msg: "by_api_key amount 为空")
+            throw PlatformError.api(code: response.code, msg: "by_api_key amount пуст")
         }
         try ensureBizSuccess(data.bizCode, msg: data.bizMsg)
         guard let bizData = data.bizData else {
-            throw PlatformError.api(code: response.code, msg: "by_api_key amount 为空")
+            throw PlatformError.api(code: response.code, msg: "by_api_key amount пуст")
         }
         return bizData
     }
@@ -135,11 +138,11 @@ struct PlatformService {
         let response: Resp = try await get("/api/v0/usage/by_api_key/cost?start=\(start)&end=\(end)&tz=\(tz)&bucket=86400", token: token)
         try ensureSuccess(response.code, msg: response.msg)
         guard let data = response.data else {
-            throw PlatformError.api(code: response.code, msg: "by_api_key cost 为空")
+            throw PlatformError.api(code: response.code, msg: "by_api_key cost пуст")
         }
         try ensureBizSuccess(data.bizCode, msg: data.bizMsg)
         guard let bizData = data.bizData else {
-            throw PlatformError.api(code: response.code, msg: "by_api_key cost 为空")
+            throw PlatformError.api(code: response.code, msg: "by_api_key cost пуст")
         }
         return bizData
     }
@@ -151,23 +154,18 @@ struct PlatformService {
             throw PlatformError.emptyToken
         }
         guard let url = URL(string: Self.baseURL + path) else {
-            throw PlatformError.decoding("无效 URL")
+            throw PlatformError.decoding("Неверный URL")
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
-        request.setValue("https://platform.deepseek.com/usage", forHTTPHeaderField: "Referer")
-        request.setValue("https://platform.deepseek.com", forHTTPHeaderField: "Origin")
-        request.timeoutInterval = 15
+        var request = makeRequest(url: url, token: token)
+        var (data, response) = try await send(request)
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw PlatformError.network(error.localizedDescription)
+        // AWS WAF challenge: без валидного aws-waf-token платформа отвечает 202.
+        // Решаем challenge в скрытом WKWebView, сохраняем cookie и повторяем запрос.
+        if let http = response as? HTTPURLResponse, http.statusCode == 202 {
+            if let freshCookie = await WafChallengeSolver.shared.freshCookie() {
+                request.setValue("aws-waf-token=\(freshCookie)", forHTTPHeaderField: "Cookie")
+                (data, response) = try await send(request)
+            }
         }
 
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -178,6 +176,29 @@ struct PlatformService {
             return try Self.decoder.decode(T.self, from: data)
         } catch {
             throw PlatformError.decoding(error.localizedDescription)
+        }
+    }
+
+    private func makeRequest(url: URL, token: String) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        request.setValue("https://platform.deepseek.com/usage", forHTTPHeaderField: "Referer")
+        request.setValue("https://platform.deepseek.com", forHTTPHeaderField: "Origin")
+        if let cookie = WafCookieStore.cookieHeader() {
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        }
+        request.timeoutInterval = 15
+        return request
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await URLSession.shared.data(for: request)
+        } catch {
+            throw PlatformError.network(error.localizedDescription)
         }
     }
 

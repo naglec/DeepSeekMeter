@@ -55,7 +55,7 @@ fun LoginScreen(
     onDismiss: () -> Unit,
     onSaveToken: (String, (Boolean) -> Unit) -> Unit
 ) {
-    var status by remember { mutableStateOf("正在打开官方登录页…") }
+    var status by remember { mutableStateOf("Открываем официальную страницу входа…") }
     var showManual by remember { mutableStateOf(false) }
     var manualToken by remember { mutableStateOf("") }
     var webViewRef by remember { mutableStateOf<TokenLoginWebView?>(null) }
@@ -79,9 +79,9 @@ fun LoginScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            Text("登录 DeepSeek 平台", modifier = Modifier.weight(1f))
-            TextButton(onClick = { showManual = true }) { Text("手动粘贴 Token") }
-            TextButton(onClick = onDismiss) { Text("取消") }
+            Text("Вход в DeepSeek", modifier = Modifier.weight(1f))
+            TextButton(onClick = { showManual = true }) { Text("Ввести токен вручную") }
+            TextButton(onClick = onDismiss) { Text("Отмена") }
         }
         AndroidView(
             factory = { ctx ->
@@ -116,12 +116,12 @@ fun LoginScreen(
     if (showManual) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showManual = false },
-            title = { Text("手动粘贴 Token") },
+            title = { Text("Ввести токен вручную") },
             text = {
                 OutlinedTextField(
                     value = manualToken,
                     onValueChange = { manualToken = it },
-                    label = { Text("平台 Token") },
+                    label = { Text("Токен платформы") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -130,10 +130,10 @@ fun LoginScreen(
             confirmButton = {
                 Button(onClick = {
                     onSaveToken(manualToken) { ok -> if (ok) onDismiss() }
-                }) { Text("保存") }
+                }) { Text("Сохранить") }
             },
             dismissButton = {
-                TextButton(onClick = { showManual = false }) { Text("取消") }
+                TextButton(onClick = { showManual = false }) { Text("Отмена") }
             }
         )
     }
@@ -178,6 +178,7 @@ class TokenLoginWebView(
         settings.userAgentString = USER_AGENT
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
+                WafCookie.capture(context)
                 checkToken()
             }
         }
@@ -225,10 +226,11 @@ class TokenLoginWebView(
 
     private fun checkToken() {
         if (isChecking || isValidating || tokenReceived) return
+        WafCookie.capture(context)
         val host = url?.let { Uri.parse(it).host } ?: return
         // 只在 DeepSeek 官方域名执行 localStorage Token 扫描，避免在第三方页面读取登录数据
         if (!(host == "deepseek.com" || host.endsWith(".deepseek.com"))) {
-            onStatus("请在官方登录页登录…")
+            onStatus("Войдите на официальной странице…")
             return
         }
         val gen = ++checkGeneration
@@ -245,31 +247,31 @@ class TokenLoginWebView(
             isChecking = false
             if (tokenReceived || isValidating) return@evaluateJavascript
             if (result == null || result == "null") {
-                onStatus("尚未就绪，等待登录完成…")
+                onStatus("Ещё не готово, ждём завершения входа…")
                 return@evaluateJavascript
             }
             try {
                 val json = JSONObject(result)
                 if (!json.optBoolean("ok")) {
-                    onStatus("尚未就绪，等待登录完成…")
+                    onStatus("Ещё не готово, ждём завершения входа…")
                     return@evaluateJavascript
                 }
                 val pairs = json.optJSONObject("data") ?: JSONObject()
                 val signature = storageSignature(pairs)
                 if (signature == lastSignature) {
-                    onStatus("等待登录完成…")
+                    onStatus("Ожидание входа…")
                     return@evaluateJavascript
                 }
                 lastSignature = signature
                 val candidates = tokenCandidates(pairs)
                 if (candidates.isEmpty()) {
-                    onStatus("等待登录完成…")
+                    onStatus("Ожидание входа…")
                     return@evaluateJavascript
                 }
-                onStatus("检测到登录信息，校验中…")
+                onStatus("Данные входа найдены, проверка…")
                 validate(candidates, 0)
             } catch (_: Exception) {
-                onStatus("尚未就绪，等待登录完成…")
+                onStatus("Ещё не готово, ждём завершения входа…")
             }
         }
     }
@@ -287,9 +289,9 @@ class TokenLoginWebView(
             if (ok) {
                 tokenReceived = true
                 stopPolling()
-                onStatus("已获取 Token ✓")
+                onStatus("Токен получен ✓")
             } else {
-                onStatus("Token 校验未通过，尝试下一个候选…")
+                onStatus("Проверка токена не пройдена, пробуем следующий…")
                 validate(candidates, index + 1)
             }
         }
@@ -311,7 +313,7 @@ class TokenLoginWebView(
             transport.webView = popup
             resultMsg.obj = transport
             resultMsg.sendToTarget()
-            onStatus("检测到登录弹窗，请在弹窗内完成登录；无法完成时可点 ✕ 关闭")
+            onStatus("Открылось окно входа — завершите вход в нём; если не получается, нажмите ✕")
             true
         } catch (_: Exception) {
             // 承接失败（极端情况）：交回 WebView 默认处理（主窗口内导航），绝不让弹窗流程卡死
@@ -340,7 +342,7 @@ class TokenLoginWebView(
                     // 第三方 IdP 完成授权后重定向回 DeepSeek：关闭弹窗，主窗口轮询将读取新登录态
                     if (sawThirdPartyHost) {
                         closePopup()
-                        onStatus("登录弹窗已返回 DeepSeek，正在读取登录态…")
+                        onStatus("Окно входа вернулось на DeepSeek, читаем сессию…")
                         checkToken()
                     }
                 }
@@ -352,7 +354,7 @@ class TokenLoginWebView(
                 ) {
                     // 主资源加载失败：给用户明确出口，不 Crash、不无限循环
                     if (request.isForMainFrame) {
-                        onStatus("登录弹窗加载失败，可点右上角 ✕ 关闭，改用其他登录方式或手动粘贴 Token")
+                        onStatus("Не удалось загрузить окно входа — нажмите ✕ справа вверху и войдите другим способом или введите токен вручную")
                     }
                 }
             }
@@ -365,7 +367,7 @@ class TokenLoginWebView(
                 ): Boolean {
                     // 弹窗内的二次 window.open 不再嵌套承接：嵌套会 closePopup() 销毁正处于
                     // onCreateWindow 回调中的当前弹窗，存在崩溃风险；交回默认处理（弹窗内导航）
-                    onStatus("弹窗内弹出新窗口已忽略，可关闭弹窗后重试或手动粘贴 Token")
+                    onStatus("Новое окно внутри всплывающего окна проигнорировано; закройте его и повторите или введите токен вручную")
                     return false
                 }
             }
@@ -384,7 +386,7 @@ class TokenLoginWebView(
         val button = AndroidButton(context).apply {
             text = "✕"
             textSize = 16f
-            contentDescription = "关闭登录弹窗"
+            contentDescription = "Закрыть окно входа"
             setBackgroundColor(0x99000000.toInt())
             setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener { closePopup() }

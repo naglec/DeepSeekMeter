@@ -16,39 +16,39 @@ class BackgroundRefreshDecisionTest {
 
     @Test
     fun networkErrorRetries() {
-        val e = PlatformException(PlatformErrorKind.NETWORK, "用量获取失败：连接超时")
+        val e = PlatformException(PlatformErrorKind.NETWORK, "Ошибка получения расхода: таймаут")
         assertEquals(RefreshDecision.RETRY, BackgroundRefreshDecision.decide(e))
     }
 
     @Test
     fun emptyTokenCompletes() {
-        val e = PlatformException(PlatformErrorKind.EMPTY_TOKEN, "请先在设置中填写平台 Token")
+        val e = PlatformException(PlatformErrorKind.EMPTY_TOKEN, "Сначала укажите токен платформы в настройках")
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e))
     }
 
     @Test
     fun tokenExpiredCompletes() {
-        val e40002 = PlatformException(PlatformErrorKind.API, "平台 Token 无效或已过期，请重新获取", apiCode = 40002)
-        val e40003 = PlatformException(PlatformErrorKind.API, "平台 Token 无效或已过期，请重新获取", apiCode = 40003)
+        val e40002 = PlatformException(PlatformErrorKind.API, "Токен платформы недействителен или истёк", apiCode = 40002)
+        val e40003 = PlatformException(PlatformErrorKind.API, "Токен платформы недействителен или истёк", apiCode = 40003)
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e40002))
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e40003))
     }
 
     @Test
     fun httpErrorCompletes() {
-        val e = PlatformException(PlatformErrorKind.HTTP, "用量获取失败（HTTP 500）", httpCode = 500)
+        val e = PlatformException(PlatformErrorKind.HTTP, "Ошибка получения расхода (HTTP 500)", httpCode = 500)
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e))
     }
 
     @Test
     fun apiErrorCompletes() {
-        val e = PlatformException(PlatformErrorKind.API, "平台接口错误（10001）：示例", apiCode = 10001)
+        val e = PlatformException(PlatformErrorKind.API, "Ошибка API платформы (10001): пример", apiCode = 10001)
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e))
     }
 
     @Test
     fun decodingErrorCompletes() {
-        val e = PlatformException(PlatformErrorKind.DECODING, "用量解析失败：JSON 解析错误")
+        val e = PlatformException(PlatformErrorKind.DECODING, "Ошибка разбора расхода: ошибка JSON")
         assertEquals(RefreshDecision.COMPLETE, BackgroundRefreshDecision.decide(e))
     }
 }

@@ -5,6 +5,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Cookie для AWS WAF challenge (aws-waf-token), получаемый из WebView при входе. */
+object PlatformWaf {
+    @Volatile
+    var cookieHeader: String? = null
+}
+
 // MARK: - 错误类型（对齐 Swift PlatformError / Windows PlatformException）
 
 enum class PlatformErrorKind { EMPTY_TOKEN, NETWORK, HTTP, API, DECODING }
@@ -65,7 +71,7 @@ class PlatformService(private val http: PlatformHttp = UrlConnectionHttp) {
     /** 校验 Token 并返回用户信息（email、currency） */
     fun fetchCurrentUser(token: String): UserInfo {
         val root = get("/auth-api/v0/users/current", token)
-        val data = bizData(root, "用户信息为空")
+        val data = bizData(root, "Данные пользователя пусты")
         return UserInfo(
             data.optString("email", ""),
             data.optString("currency", "CNY")
@@ -75,45 +81,49 @@ class PlatformService(private val http: PlatformHttp = UrlConnectionHttp) {
     /** 平台侧账户汇总（余额 / 累计消费） */
     fun fetchSummary(token: String): UserSummary {
         val root = get("/api/v0/users/get_user_summary", token)
-        return UserSummary.fromJson(bizData(root, "summary 为空"))
+        return UserSummary.fromJson(bizData(root, "summary пуст"))
     }
 
     /** 按 API Key 的 token 用量（实时；bucket=86400 按天分桶） */
     fun fetchApiKeyAmount(token: String, start: Long, end: Long, tz: Int): ApiKeyAmountData {
         val root = get("/api/v0/usage/by_api_key/amount?start=$start&end=$end&tz=$tz&bucket=86400", token)
-        return ApiKeyAmountData.fromJson(bizData(root, "by_api_key amount 为空"))
+        return ApiKeyAmountData.fromJson(bizData(root, "by_api_key amount пуст"))
     }
 
     /** 按 API Key 的费用（实时；bucket=86400 按天分桶） */
     fun fetchApiKeyCost(token: String, start: Long, end: Long, tz: Int): ApiKeyCostData {
         val root = get("/api/v0/usage/by_api_key/cost?start=$start&end=$end&tz=$tz&bucket=86400", token)
-        return ApiKeyCostData.fromJson(bizData(root, "by_api_key cost 为空"))
+        return ApiKeyCostData.fromJson(bizData(root, "by_api_key cost пуст"))
     }
 
     // MARK: - 请求与解包
 
     private fun get(path: String, token: String): JSONObject {
-        if (token.isBlank()) throw PlatformException(PlatformErrorKind.EMPTY_TOKEN, "请先在设置中填写平台 Token")
+        if (token.isBlank()) throw PlatformException(PlatformErrorKind.EMPTY_TOKEN, "Сначала укажите токен платформы в настройках")
         val url = BASE_URL + path
-        val headers = mapOf(
+        val headers = mutableMapOf(
             "User-Agent" to USER_AGENT,
             "Authorization" to "Bearer $token",
             "Accept" to "application/json, text/plain, */*",
             "Referer" to "https://platform.deepseek.com/usage",
             "Origin" to "https://platform.deepseek.com"
         )
+        PlatformWaf.cookieHeader?.takeIf { it.isNotBlank() }?.let { headers["Cookie"] = it }
         val response = try {
             http.get(url, headers)
         } catch (e: IOException) {
-            throw PlatformException(PlatformErrorKind.NETWORK, "用量获取失败：${e.message ?: "网络错误"}")
+            throw PlatformException(PlatformErrorKind.NETWORK, "Ошибка получения расхода: ${e.message ?: "Ошибка сети"}")
+        }
+        if (response.status == 202) {
+            throw PlatformException(PlatformErrorKind.HTTP, "Не удалось пройти проверку безопасности DeepSeek (HTTP 202)", httpCode = 202)
         }
         if (response.status != 200) {
-            throw PlatformException(PlatformErrorKind.HTTP, "用量获取失败（HTTP ${response.status}）", httpCode = response.status)
+            throw PlatformException(PlatformErrorKind.HTTP, "Ошибка получения расхода (HTTP ${response.status})", httpCode = response.status)
         }
         val root = try {
             JSONObject(response.body)
         } catch (e: Exception) {
-            throw PlatformException(PlatformErrorKind.DECODING, "用量解析失败：${e.message ?: "JSON 解析错误"}")
+            throw PlatformException(PlatformErrorKind.DECODING, "Ошибка разбора расхода: ${e.message ?: "Ошибка разбора JSON"}")
         }
         ensureSuccess(root)
         return root
@@ -139,7 +149,7 @@ class PlatformService(private val http: PlatformHttp = UrlConnectionHttp) {
     }
 
     private fun buildApiMessage(code: Int, msg: String): String {
-        if (code == 40002 || code == 40003) return "平台 Token 无效或已过期，请重新获取"
-        return "平台接口错误（$code）：$msg"
+        if (code == 40002 || code == 40003) return "Токен платформы недействителен или истёк"
+        return "Ошибка API платформы ($code): $msg"
     }
 }
