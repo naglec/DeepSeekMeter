@@ -2,12 +2,55 @@ import AppKit
 import SwiftUI
 import Combine
 
+/// Панель виджета: принимает клики, не активируя приложение.
+private final class WidgetPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Кнопка закрытия не нужна отдельным NSButton: клик по «✕» обрабатывает контейнер.
+private final class WidgetContainerView: NSView {
+    var onClose: (() -> Void)?
+    let hostingView: NSView
+
+    init(hostingView: NSView) {
+        self.hostingView = hostingView
+        super.init(frame: .zero)
+        addSubview(hostingView)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Виджет только отображает данные: все клики обрабатывает контейнер.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        return super.hitTest(point) != nil ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if p.x >= bounds.width - 26 && p.y >= bounds.height - 26 {
+            onClose?()
+        } else {
+            window?.performDrag(with: event)
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        hostingView.frame = bounds
+    }
+}
+
 /// Плавающий виджет баланса на рабочем столе (без WidgetKit-расширения).
 @MainActor
 final class DesktopWidgetController: NSObject, NSWindowDelegate {
     private weak var model: AppModel?
     private let settings: SettingsStore
     private var panel: NSPanel?
+    private var container: WidgetContainerView?
+    private var hostingView: NSHostingView<DesktopWidgetView>?
     private var cancellables: Set<AnyCancellable> = []
     private static let originKey = "settings.widgetOrigin"
 
@@ -17,12 +60,18 @@ final class DesktopWidgetController: NSObject, NSWindowDelegate {
         super.init()
         model.objectWillChange
             .sink { [weak self] _ in
-                Task { @MainActor in self?.updateVisibility() }
+                Task { @MainActor in
+                    self?.updateVisibility()
+                    self?.resizeToFit()
+                }
             }
             .store(in: &cancellables)
         settings.objectWillChange
             .sink { [weak self] _ in
-                Task { @MainActor in self?.updateVisibility() }
+                Task { @MainActor in
+                    self?.updateVisibility()
+                    self?.applyOpacity()
+                }
             }
             .store(in: &cancellables)
         updateVisibility()
@@ -37,13 +86,26 @@ final class DesktopWidgetController: NSObject, NSWindowDelegate {
     }
 
     private func show() {
-        if panel != nil { return }
+        if let panel {
+            applyOpacity()
+            resizeToFit()
+            return
+        }
         guard let model else { return }
-        let size = NSSize(width: 190, height: 96)
+        let hosting = NSHostingView(rootView: DesktopWidgetView(model: model))
+        hostingView = hosting
+        let container = WidgetContainerView(hostingView: hosting)
+        container.onClose = { [weak self] in
+            guard let self else { return }
+            self.settings.showDesktopWidget = false
+            self.model?.objectWillChange.send()
+        }
+        self.container = container
+        let size = fittingSize() ?? NSSize(width: 150, height: 64)
         let origin = savedOrigin() ?? defaultOrigin(size: size)
-        let panel = NSPanel(
+        let panel = WidgetPanel(
             contentRect: NSRect(origin: origin, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
@@ -52,13 +114,12 @@ final class DesktopWidgetController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        let hosting = NSHostingView(rootView: DesktopWidgetView(model: model))
-        hosting.frame = NSRect(origin: .zero, size: size)
-        panel.contentView = hosting
+        container.frame = NSRect(origin: .zero, size: size)
+        panel.contentView = container
+        panel.alphaValue = CGFloat(settings.widgetOpacity)
         panel.orderFrontRegardless()
         self.panel = panel
     }
@@ -66,12 +127,38 @@ final class DesktopWidgetController: NSObject, NSWindowDelegate {
     private func hide() {
         panel?.orderOut(nil)
         panel = nil
+        container = nil
+        hostingView = nil
+    }
+
+    private func applyOpacity() {
+        panel?.alphaValue = CGFloat(settings.widgetOpacity)
+    }
+
+    private func fittingSize() -> NSSize? {
+        guard let hosting = hostingView else { return nil }
+        hosting.layoutSubtreeIfNeeded()
+        let size = hosting.fittingSize
+        guard size.width > 10, size.height > 10 else { return nil }
+        // + запас справа/сверху под кнопку закрытия
+        return NSSize(width: ceil(size.width) + 6, height: ceil(size.height))
+    }
+
+    /// Подгоняет окно под содержимое, сохраняя верхний левый угол на месте.
+    private func resizeToFit() {
+        guard let panel, let container = container, let size = fittingSize() else { return }
+        guard panel.frame.size != size else { return }
+        var frame = panel.frame
+        frame.origin.y += frame.height - size.height
+        frame.size = size
+        panel.setFrame(frame, display: true)
+        container.frame = NSRect(origin: .zero, size: size)
+        container.needsLayout = true
     }
 
     func windowDidMove(_ notification: Notification) {
         guard let panel else { return }
-        let origin = panel.frame.origin
-        UserDefaults.standard.set(NSStringFromPoint(origin), forKey: Self.originKey)
+        UserDefaults.standard.set(NSStringFromPoint(panel.frame.origin), forKey: Self.originKey)
     }
 
     private func savedOrigin() -> NSPoint? {
@@ -87,32 +174,37 @@ final class DesktopWidgetController: NSObject, NSWindowDelegate {
     }
 }
 
-/// Содержимое виджета: баланс и статус.
+/// Содержимое виджета: баланс, статус и время.
 struct DesktopWidgetView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
                 Circle()
                     .fill(statusColor)
-                    .frame(width: 8, height: 8)
+                    .frame(width: 7, height: 7)
                 Text("DeepSeek Meter")
-                    .font(.caption2)
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+                    .fixedSize()
+                Spacer(minLength: 12)
+                Text("✕")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(currencySymbol(model.lastBalance?.currency ?? model.currency))
-                    .font(.title3.weight(.medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                 if let balance = model.lastBalance {
                     Text(format(balance.total))
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .monospacedDigit()
                 } else {
                     Text("—")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                 }
             }
             if let date = model.lastUpdate {
@@ -124,13 +216,13 @@ struct DesktopWidgetView: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 0)
         }
-        .padding(12)
-        .frame(width: 190, height: 96, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(nsColor: .windowBackgroundColor)))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .fixedSize()
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .windowBackgroundColor)))
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         )
     }

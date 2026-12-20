@@ -34,6 +34,10 @@ final class SettingsStore: ObservableObject {
     @Published var showDesktopWidget: Bool {
         didSet { UserDefaults.standard.set(showDesktopWidget, forKey: Keys.showDesktopWidget) }
     }
+    /// Непрозрачность виджета (0.35…1.0).
+    @Published var widgetOpacity: Double {
+        didSet { UserDefaults.standard.set(widgetOpacity, forKey: Keys.widgetOpacity) }
+    }
 
     /// 可选的刷新间隔（秒）
     static let intervalOptions: [TimeInterval] = [15, 30, 60, 300, 600]
@@ -45,6 +49,7 @@ final class SettingsStore: ObservableObject {
         static let launchAtLogin = "settings.launchAtLogin"
         static let showMenuBarText = "settings.showMenuBarText"
         static let showDesktopWidget = "settings.showDesktopWidget"
+        static let widgetOpacity = "settings.widgetOpacity"
     }
 
     init() {
@@ -60,6 +65,10 @@ final class SettingsStore: ObservableObject {
             ? true
             : defaults.bool(forKey: Keys.showMenuBarText)
         showDesktopWidget = defaults.bool(forKey: Keys.showDesktopWidget)
+        let savedOpacity = defaults.object(forKey: Keys.widgetOpacity) == nil
+            ? 0.92
+            : defaults.double(forKey: Keys.widgetOpacity)
+        widgetOpacity = min(max(savedOpacity, 0.35), 1.0)
 
         // 一次性迁移：旧版本把 Token 存在钥匙串（ad-hoc 签名导致每次启动都要密码授权）
         // 迁到 UserDefaults 后删除钥匙串条目，此后不再访问钥匙串

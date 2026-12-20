@@ -190,7 +190,7 @@ struct PopoverView: View {
                 Text("Аккаунт")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(width: 74, alignment: .leading)
                 if model.settings.platformToken.isEmpty {
                     Text("Нет ключа")
                         .font(.caption)
@@ -258,7 +258,7 @@ struct PopoverView: View {
                 Text("Интервал")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(width: 74, alignment: .leading)
                 Picker("", selection: intervalBinding) {
                     ForEach(SettingsStore.intervalOptions, id: \.self) { interval in
                         Text(Self.intervalLabel(interval)).tag(interval)
@@ -274,7 +274,7 @@ struct PopoverView: View {
                 Text("Автозапуск")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(width: 74, alignment: .leading)
                 Toggle("", isOn: launchAtLoginBinding)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -290,7 +290,7 @@ struct PopoverView: View {
                 Text("Строка")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(width: 74, alignment: .leading)
                 Toggle("", isOn: menuBarTextBinding)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -305,7 +305,7 @@ struct PopoverView: View {
                 Text("Виджет")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .frame(width: 74, alignment: .leading)
                 Toggle("", isOn: desktopWidgetBinding)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -315,7 +315,31 @@ struct PopoverView: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
             }
+
+            HStack(spacing: 8) {
+                Text("Прозрачность")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 74, alignment: .leading)
+                    .fixedSize()
+                Slider(value: widgetOpacityBinding, in: 0.35...1.0)
+                    .controlSize(.small)
+                Text("\(Int((model.settings.widgetOpacity * 100).rounded()))%")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 34, alignment: .trailing)
+            }
         }
+    }
+
+    private var widgetOpacityBinding: Binding<Double> {
+        Binding(
+            get: { model.settings.widgetOpacity },
+            set: {
+                model.settings.widgetOpacity = $0
+                model.objectWillChange.send()
+            }
+        )
     }
 
     private var menuBarTextBinding: Binding<Bool> {
