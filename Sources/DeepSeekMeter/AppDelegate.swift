@@ -19,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusController?.showPopover()
             }
         }
+        // Скрытый флаг для скриншотов: открыть поповер сразу после запуска
+        if ProcessInfo.processInfo.environment["DEEPSEEKMETER_SHOW_POPOVER"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                self?.statusController?.showPopover()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
