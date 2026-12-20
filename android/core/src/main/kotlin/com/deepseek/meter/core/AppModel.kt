@@ -1,12 +1,8 @@
 package com.deepseek.meter.core
 
-import java.util.Calendar
-
 /**
- * 状态中枢（对齐 iOS AppModel.swift 的逻辑；零第三方依赖）。
- * 设计差异：同步执行（刷新/登录均为阻塞调用），线程调度交给 App 层
- * （Compose LaunchedEffect / 前台定时器 / WorkManager），核心保持纯逻辑、可单测。
- * 状态发布通过 onStateChanged 回调（App 层桥接为 Compose State）。
+ * Состояние приложения: баланс по официальному API-ключу DeepSeek.
+ * Синхронный вызов; планирование потоков — на стороне App-слоя.
  */
 class AppModel(
     private val platformService: PlatformService = PlatformService(),
@@ -22,15 +18,12 @@ class AppModel(
         val lastBalance: BalanceInfo?,
         val lastUpdate: Long?,
         val lastError: String?,
-        val monthUsage: MonthUsage?,
-        val usageError: String?,
-        val tokenExpired: Boolean,
         val fetching: Boolean,
         val currency: String,
         val userName: String?
     ) {
         val status: DataStatus
-            get() = dataStatus(token, tokenExpired, lastBalance != null || monthUsage != null, lastError != null || usageError != null)
+            get() = dataStatus(token, false, lastBalance != null, lastError != null)
     }
 
     var state: State
@@ -42,9 +35,6 @@ class AppModel(
             lastBalance = null,
             lastUpdate = null,
             lastError = null,
-            monthUsage = null,
-            usageError = null,
-            tokenExpired = false,
             fetching = false,
             currency = "CNY",
             userName = null
@@ -57,45 +47,45 @@ class AppModel(
         onStateChanged?.invoke(newState)
     }
 
-    /** 拉取最新数据（下拉刷新/定时器调用）；执行中重复调用会被忽略 */
+    /** Обновить баланс (кнопка/таймер). */
     fun refresh() {
         if (state.fetching) return
         publish(state.copy(fetching = true))
         try {
             fetchBalance()
-            fetchUsage()
         } finally {
             publish(state.copy(fetching = false))
         }
     }
 
-    /** 保存新的平台 Token 并立即校验；返回是否成功（对齐 iOS savePlatformToken） */
+    /** Сохраняет API-ключ и сразу проверяет его балансом. */
     fun savePlatformToken(newToken: String): Boolean {
         val trimmed = newToken.trim()
         if (trimmed.isEmpty()) {
-            publish(state.copy(usageError = "Сначала укажите токен платформы в настройках"))
+            publish(state.copy(lastError = "Сначала укажите API-ключ DeepSeek (sk-…)"))
+            return false
+        }
+        if (!platformService.isApiKey(trimmed)) {
+            publish(state.copy(lastError = "Нужен API-ключ DeepSeek (sk-…). Вход через браузер и userToken не поддерживаются."))
             return false
         }
         return try {
             val user = platformService.fetchCurrentUser(trimmed)
             tokenStore.saveToken(trimmed)
-            publish(state.copy(token = trimmed, userName = user.email, currency = user.currency, usageError = null, tokenExpired = false))
-            fetchUsage()
+            publish(state.copy(token = trimmed, userName = user.email, currency = user.currency, lastError = null))
             fetchBalance()
-            state.usageError == null && state.lastError == null
+            state.lastError == null
         } catch (e: PlatformException) {
-            publish(state.copy(usageError = e.message, tokenExpired = state.tokenExpired || e.isTokenExpired))
+            publish(state.copy(lastError = e.message))
             false
         }
     }
 
-    /** 退出登录：清内存 + 落盘 */
     fun clearPlatformToken() {
         tokenStore.clearToken()
         publish(
             State(
                 token = null, lastBalance = null, lastUpdate = null, lastError = null,
-                monthUsage = null, usageError = null, tokenExpired = false,
                 fetching = false, currency = "CNY", userName = null
             )
         )
@@ -127,44 +117,7 @@ class AppModel(
                 )
             )
         } catch (e: PlatformException) {
-            publish(state.copy(lastError = e.message, tokenExpired = state.tokenExpired || e.isTokenExpired))
-        }
-    }
-
-    private fun fetchUsage() {
-        val token = state.token
-        if (token.isNullOrEmpty()) {
-            publish(state.copy(monthUsage = null, usageError = null))
-            return
-        }
-        if (platformService.isApiKey(token)) {
-            publish(state.copy(monthUsage = null, usageError = null, tokenExpired = false))
-            return
-        }
-        try {
-            val cal = Calendar.getInstance(MonthUsage.PLATFORM_TIME_ZONE)
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            val startTs = cal.timeInMillis / 1000
-            cal.add(Calendar.MONTH, 1)
-            val endTs = cal.timeInMillis / 1000
-            val tz = MonthUsage.PLATFORM_TIME_ZONE.getOffset(System.currentTimeMillis()) / 1000
-
-            val amountData = platformService.fetchApiKeyAmount(token, startTs, endTs, tz)
-            val costData = platformService.fetchApiKeyCost(token, startTs, endTs, tz)
-            publish(
-                state.copy(
-                    monthUsage = MonthUsage.aggregated(startTs, endTs, tz, amountData, costData),
-                    usageError = null,
-                    tokenExpired = false,
-                    lastUpdate = System.currentTimeMillis()
-                )
-            )
-        } catch (e: PlatformException) {
-            publish(state.copy(usageError = e.message, tokenExpired = state.tokenExpired || e.isTokenExpired))
+            publish(state.copy(lastError = e.message))
         }
     }
 }

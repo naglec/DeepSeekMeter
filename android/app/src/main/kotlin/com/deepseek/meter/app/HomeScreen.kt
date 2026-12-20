@@ -1,7 +1,5 @@
 package com.deepseek.meter.app
 
-import android.graphics.Paint
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,86 +16,52 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepseek.meter.core.AppModel
 import com.deepseek.meter.core.DataStatus
-import com.deepseek.meter.core.ModelUsage
-import com.deepseek.meter.core.MonthUsage
-import com.deepseek.meter.core.UsageDay
 import com.deepseek.meter.core.currencySymbol
 import com.deepseek.meter.core.format
-import com.deepseek.meter.core.tokenString
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
-import kotlin.math.max
 
-/**
- * 主页：余额 + 本月用量 + Token 趋势集成（视觉对齐 iOS HomeView / macOS 悬浮窗）。
- */
+/** Главный экран: только баланс по официальному API-ключу DeepSeek. */
 @Composable
 fun HomeScreen(state: AppModel.State, controller: AppController, onLogin: () -> Unit) {
-    var trendMetric by remember { mutableStateOf(TrendMetric.OUTPUT) }
-    val apiKeyMode = state.token?.trim()?.startsWith("sk-") == true
-
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         when (state.status) {
             DataStatus.NOT_LOGGED_IN -> LoginCard(onLogin)
-            DataStatus.TOKEN_EXPIRED -> ExpiredCard(onLogin)
             else -> {
                 StatusRow(state, controller)
                 Spacer(Modifier.height(12.dp))
                 BalanceHero(state)
                 Spacer(Modifier.height(16.dp))
-                UsageSection(state)
-                if (!apiKeyMode) {
-                    Spacer(Modifier.height(16.dp))
-                    TrendSection(state, trendMetric, onMetricChange = { trendMetric = it })
-                }
-                if (state.status == DataStatus.STALE) {
+                NoteCard()
+                state.lastError?.let { error ->
                     Spacer(Modifier.height(12.dp))
-                    Text("Данные могли устареть (ошибка обновления, показаны старые данные)", color = Color(0xFFB26A00), fontSize = 12.sp)
-                }
-                (state.lastError ?: state.usageError)?.let { error ->
-                    Spacer(Modifier.height(12.dp))
-                    Text("⚠ " + error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text("⚠ $error", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            "Данные получены из официального API DeepSeek; используется только ваша сессия, ничего не передаётся третьим лицам",
+            "Данные получены с официального API DeepSeek (api.deepseek.com) с использованием вашего API-ключа",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
     }
 }
-
-// MARK: - 状态行
 
 @Composable
 private fun StatusRow(state: AppModel.State, controller: AppController) {
@@ -123,9 +87,9 @@ private fun StatusPill(state: AppModel.State) {
         DataStatus.FRESH -> Color(0xFF2E7D32) to "ОК"
         DataStatus.STALE -> Color(0xFFB26A00) to "Данные устарели"
         DataStatus.ERROR -> Color(0xFFC62828) to "Ошибка"
-        DataStatus.TOKEN_EXPIRED -> Color(0xFFC62828) to "Сессия истекла"
+        DataStatus.TOKEN_EXPIRED -> Color(0xFFC62828) to "Ключ недействителен"
         DataStatus.LOADING -> Color(0xFF757575) to "Загрузка"
-        DataStatus.NOT_LOGGED_IN -> Color(0xFF757575) to "Нет входа"
+        DataStatus.NOT_LOGGED_IN -> Color(0xFF757575) to "Нет ключа"
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -138,8 +102,6 @@ private fun StatusPill(state: AppModel.State) {
     }
 }
 
-// MARK: - 余额渐变卡
-
 @Composable
 private fun BalanceHero(state: AppModel.State) {
     val total = state.lastBalance?.total ?: 0.0
@@ -148,13 +110,8 @@ private fun BalanceHero(state: AppModel.State) {
         total < 10 -> listOf(Color(0xFFFA9E33), Color(0xFFD15205))
         else -> listOf(BrandBlueLight, BrandBlueDark)
     }
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            Modifier.background(Brush.linearGradient(gradient)).padding(20.dp)
-        ) {
+    Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.background(Brush.linearGradient(gradient)).padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Баланс аккаунта", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
@@ -195,184 +152,18 @@ private fun HeroMiniStat(title: String, value: Double?, currency: String) {
     }
 }
 
-// MARK: - 本月用量
-
 @Composable
-private fun UsageSection(state: AppModel.State) {
-    val usage = state.monthUsage
-    val apiKeyMode = state.token?.trim()?.startsWith("sk-") == true
+private fun NoteCard() {
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            if (apiKeyMode) {
-                Text(
-                    "Режим API-ключа: официальный API отдаёт только баланс. История расходов и токенов недоступна.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            } else if (usage != null) {
-                val symbol = currencySymbol(state.currency)
-                Row {
-                    Text(
-                        "Расход за " + usage.month.toString() + "." + usage.year.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text("Итого " + symbol + format(usage.totalCost), fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(12.dp))
-                val today = usage.tokens(Date())
-                Row {
-                    StatCell("Расход сегодня", symbol + format(usage.cost(Date())), Modifier.weight(1f))
-                    StatCell("Запросы сегодня", countString(today.requests), Modifier.weight(1f))
-                    StatCell("Вывод сегодня", tokenString(today.response), Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row {
-                    StatCell("Запросы за месяц", countString(usage.totalRequests), Modifier.weight(1f))
-                    StatCell("Вывод за месяц", tokenString(usage.responseTokens), Modifier.weight(1f))
-                    StatCell("Кэш-хит", tokenString(usage.cacheHitTokens), Modifier.weight(1f))
-                }
-                val activeModels = usage.amountModels.filter { it.requests > 0 }
-                if (activeModels.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider()
-                    activeModels.forEach { item ->
-                        ModelRow(item, usage, symbol)
-                    }
-                }
-            } else if (state.usageError != null) {
-                Text(
-                    if (state.tokenExpired) "Сессия истекла, войдите снова" else (state.usageError ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-            } else if (state.fetching) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Загрузка расхода…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                }
-            } else {
-                Text("Введите API-ключ, чтобы видеть баланс", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatCell(title: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-        Text(value, fontWeight = FontWeight.Medium, maxLines = 1)
-    }
-}
-
-@Composable
-private fun ModelRow(item: ModelUsage, usage: MonthUsage, symbol: String) {
-    val cost = usage.costModels.firstOrNull { it.model == item.model }?.usage?.sumOf { it.amount } ?: 0.0
-    Row(Modifier.padding(vertical = 4.dp)) {
-        Text(
-            modelDisplayName(item.model),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            countString(item.requests) + " запр. · " + symbol + format(cost),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline
-        )
-    }
-}
-
-// MARK: - Token 趋势
-
-enum class TrendMetric(val label: String) { OUTPUT("Вывод"), CACHE_HIT("Кэш"), TOTAL("Всего") }
-
-@Composable
-private fun TrendSection(state: AppModel.State, metric: TrendMetric, onMetricChange: (TrendMetric) -> Unit) {
-    val usage = state.monthUsage
-    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Динамика токенов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                TrendMetric.values().forEach { m ->
-                    FilterChip(
-                        selected = metric == m,
-                        onClick = { onMetricChange(m) },
-                        label = { Text(m.label, fontSize = 12.sp) },
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            if (usage != null) {
-                val entries = dailyEntries(usage, metric)
-                if (entries.isEmpty()) {
-                    Text("Нет данных за этот месяц", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                } else {
-                    TokenDailyChart(entries, Modifier.fillMaxWidth().height(150.dp))
-                    Spacer(Modifier.height(6.dp))
-                    Row {
-                        val todayKey = dayFormatter.format(Date())
-                        val todayVal = usage.amountDays.firstOrNull { it.date == todayKey }
-                            ?.let { dailyValue(it, metric) } ?: 0.0
-                        Text("Сегодня " + tokenString(todayVal), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                        Spacer(Modifier.weight(1f))
-                        val peak = entries.maxByOrNull { it.second }
-                        if (peak != null) {
-                            Text(
-                                "Пик " + tokenString(peak.second) + " (" + dayLabel(peak.first) + ")",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.outline
-                            )
-                        }
-                    }
-                }
-            } else if (state.usageError == null && !state.fetching) {
-                Text("Войдите, чтобы видеть динамику токенов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-            }
-        }
-    }
-}
-
-/** 按天柱状图（Canvas 自绘，对齐 iOS TokenDailyChart） */
-@Composable
-private fun TokenDailyChart(entries: List<Pair<String, Double>>, modifier: Modifier = Modifier) {
-    val maxV = max(entries.maxOfOrNull { it.second } ?: 0.0, 1.0)
-    val barColor = MaterialTheme.colorScheme.primary
-    val zeroColor = Color.Gray.copy(alpha = 0.15f)
-    val labelColor = MaterialTheme.colorScheme.outline.toArgb()
-
-    Canvas(modifier = modifier) {
-        val labelH = 18.dp.toPx()
-        val barArea = size.height - labelH
-        val slot = size.width / entries.size.coerceAtLeast(1)
-        val barW = (slot * 0.6f).coerceAtLeast(1f)
-        val paint = Paint().apply {
-            textSize = 9.sp.toPx()
-            color = labelColor
-            textAlign = Paint.Align.CENTER
-        }
-        entries.forEachIndexed { index, entry ->
-            val value = entry.second
-            val h = ((value / maxV) * barArea * 0.95f).toFloat()
-                .coerceAtLeast(if (value > 0) 3.dp.toPx() else 1.dp.toPx())
-            val x = index * slot + (slot - barW) / 2
-            drawRoundRect(
-                color = if (value > 0) barColor else zeroColor,
-                topLeft = Offset(x, barArea - h),
-                size = Size(barW, h),
-                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Официальный API DeepSeek предоставляет только баланс.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
             )
-            drawContext.canvas.nativeCanvas.drawText(entry.first, x + barW / 2, size.height - 4.dp.toPx(), paint)
         }
     }
 }
-
-// MARK: - 登录/过期卡片
 
 @Composable
 private fun LoginCard(onLogin: () -> Unit) {
@@ -382,75 +173,16 @@ private fun LoginCard(onLogin: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text("Введите API-ключ DeepSeek (sk-…), чтобы видеть баланс", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text("Ключ создаётся в DeepSeek Platform → API keys; данные — с официального api.deepseek.com", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text(
+                "Ключ создаётся в DeepSeek Platform → API keys; данные — с официального api.deepseek.com",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
             Spacer(Modifier.height(12.dp))
             Button(onClick = onLogin) { Text("Ввести API-ключ") }
         }
     }
 }
 
-@Composable
-private fun ExpiredCard(onLogin: () -> Unit) {
-    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("⚠️", fontSize = 40.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("API-ключ недействителен", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text("Проверьте ключ в настройках DeepSeek Platform", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onLogin) { Text("Изменить API-ключ") }
-        }
-    }
-}
-
-// MARK: - 工具（对齐 iOS HomeView 助手）
-
-private fun countString(n: Int): String = java.text.NumberFormat.getNumberInstance(Locale.US).format(n)
-
-private fun modelDisplayName(model: String): String = model.replace("deepseek-", "")
-
-// 平台计日格式（主线程单实例复用；SimpleDateFormat 非线程安全，调用方均为主线程/单线程执行器）
-private val dayFormatter: SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    .apply { timeZone = TimeZone.getTimeZone("Asia/Shanghai") }
-
 private fun timeText(ms: Long): String =
     SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
-
-private fun dayLabel(dateKey: String): String {
-    // dailyEntries 的 key 是「日」数字（如 "16"，供图表坐标标签），这里按当月渲染；
-    // 兼容完整日期 key（"2026-08-16"）——A4 真机曾因用 yyyy-MM-dd 解析 "16" 崩溃（ParseException）
-    val dayOnly = dateKey.toIntOrNull()
-    if (dayOnly != null) {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.DAY_OF_MONTH, dayOnly)
-        return dayOnly.toString() + "." + (cal.get(Calendar.MONTH) + 1).toString()
-    }
-    val f = dayFormatter
-    val date = f.parse(dateKey) ?: return dateKey
-    val cal = Calendar.getInstance().apply { time = date }
-    return cal.get(Calendar.DAY_OF_MONTH).toString() + "." + (cal.get(Calendar.MONTH) + 1).toString()
-}
-
-private fun dailyValue(day: UsageDay, metric: TrendMetric): Double {
-    val resp = day.data.sumOf { it.value("RESPONSE_TOKEN") }
-    val hit = day.data.sumOf { it.value("PROMPT_CACHE_HIT_TOKEN") }
-    val miss = day.data.sumOf { it.value("PROMPT_CACHE_MISS_TOKEN") }
-    return when (metric) {
-        TrendMetric.OUTPUT -> resp
-        TrendMetric.CACHE_HIT -> hit
-        TrendMetric.TOTAL -> resp + hit + miss
-    }
-}
-
-private fun dailyEntries(usage: MonthUsage, metric: TrendMetric): List<Pair<String, Double>> {
-    val todayKey = dayFormatter.format(Date())
-    val f = dayFormatter
-    return usage.amountDays
-        .filter { it.date <= todayKey }
-        .mapNotNull { day ->
-            val date = f.parse(day.date) ?: return@mapNotNull null
-            val cal = Calendar.getInstance().apply { time = date }
-            cal.get(Calendar.DAY_OF_MONTH).toString() to dailyValue(day, metric)
-        }
-}
