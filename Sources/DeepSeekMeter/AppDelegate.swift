@@ -9,9 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = StatusItemController(model: model)
         statusController = controller
-        model.onLoginSucceeded = { [weak self] in
-            self?.statusController?.showPopover()
-        }
         model.startPolling()
 
         // 首次使用：自动弹出悬浮窗引导登录

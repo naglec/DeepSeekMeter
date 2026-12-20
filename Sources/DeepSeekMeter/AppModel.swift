@@ -32,6 +32,11 @@ final class AppModel: ObservableObject {
     private let platformService = PlatformService()
     private var timer: Timer?
 
+    /// Режим официального API-ключа: доступен только баланс (публичный API не отдаёт историю расходов).
+    var isApiKeyMode: Bool {
+        PlatformService.isApiKey(settings.platformToken)
+    }
+
     init(settings: SettingsStore) {
         self.settings = settings
     }
@@ -65,13 +70,12 @@ final class AppModel: ObservableObject {
 
     // MARK: - 拉取
 
-    func performRefresh() async {
+    private func performRefresh() async {
         guard !isFetching else { return }
         isFetching = true
         defer { isFetching = false }
 
         await fetchBalance()
-        await fetchUsage()
     }
 
     /// 余额（平台侧 get_user_summary）
@@ -107,84 +111,38 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 用量：拉取本月 usage/amount + usage/cost
-    private func fetchUsage() async {
-        guard !settings.platformToken.isEmpty else {
-            monthUsage = nil
-            usageError = nil
-            return
+    // MARK: - Платформенный API-ключ (только официальный API)
+
+    /// Сохраняет API-ключ DeepSeek (sk-…) и сразу проверяет его балансом; возвращает успех
+    @discardableResult
+    func savePlatformToken(_ token: String) async -> Bool {
+        let trimmed = Self.normalizeToken(token)
+        guard !trimmed.isEmpty else {
+            usageError = PlatformError.emptyToken.message
+            return false
         }
+        guard PlatformService.isApiKey(trimmed) else {
+            usageError = "Нужен API-ключ DeepSeek (sk-…). Вход через браузер и userToken больше не поддерживаются."
+            return false
+        }
+        Self.logTokenShape(trimmed)
         do {
-            // 用平台时区（北京时间）而不是 Calendar.current：用户跨时区旅行时本地时区变化，
-            // 会导致「今日/本月」与平台统计口径错位（今日费用/请求显示 0 或错位）
-            let calendar = MonthUsage.platformCalendar
-            let now = Date()
-            let comps = calendar.dateComponents([.year, .month], from: now)
-            guard let start = calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: 1)),
-                  let end = calendar.date(byAdding: .month, value: 1, to: start) else {
-                // 纯日历计算理论上必然成功，防御性兜底
-                throw PlatformError.api(code: -1, msg: "Не удалось вычислить период месяца")
-            }
-            // 与 MonthUsage.platformCalendar 单一数据源，避免口径漂移
-            let tz = MonthUsage.platformTimeZone.secondsFromGMT()
-            let startTs = Int(start.timeIntervalSince1970)
-            let endTs = Int(end.timeIntervalSince1970)
-            // by_api_key 接口实时返回当日数据（usage/amount、usage/cost 有数小时～次日延迟）
-            async let amountFuture = platformService.fetchAPIKeyAmount(
-                token: settings.platformToken,
-                start: startTs,
-                end: endTs,
-                tz: tz
-            )
-            async let costFuture = platformService.fetchAPIKeyCost(
-                token: settings.platformToken,
-                start: startTs,
-                end: endTs,
-                tz: tz
-            )
-            let (amountData, costData) = try await (amountFuture, costFuture)
-            monthUsage = MonthUsage.aggregated(
-                startTs: startTs,
-                endTs: endTs,
-                tzSeconds: tz,
-                amountData: amountData,
-                costData: costData
-            )
+            let user = try await platformService.fetchCurrentUser(token: trimmed)
+            settings.platformToken = trimmed
+            settings.platformUserName = user.email
+            currency = user.currency
             usageError = nil
+            monthUsage = nil
             platformTokenExpired = false
-            lastUpdate = Date() // 最后成功时间
+            await fetchBalance()
+            return usageError == nil && lastError == nil
         } catch {
-            // 保留旧用量，仅标记错误
-            usageError = (error as? PlatformError)?.message ?? error.localizedDescription
-            if case PlatformError.api(let code, _) = error, code == 40002 || code == 40003 {
-                platformTokenExpired = true
-            }
+            let message = (error as? PlatformError)?.message ?? error.localizedDescription
+            NSLog("[DeepSeekMeter] savePlatformToken failed: \(message)")
+            usageError = message
+            return false
         }
     }
-
-    // MARK: - 平台登录（内嵌官方页面）
-
-    private var loginController: LoginWindowController?
-
-    /// 打开内嵌登录窗口：登录成功后自动获取并校验 Token
-    func beginPlatformLogin() {
-        loginController = LoginWindowController(
-            onToken: { [weak self] token, _ in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let ok = await self.savePlatformToken(token)
-                    if ok {
-                        self.onLoginSucceeded?()
-                    }
-                }
-            },
-            onCancel: {}
-        )
-        loginController?.show()
-    }
-
-    /// 登录成功回调（由 AppDelegate 设置，用于弹回悬浮窗）
-    var onLoginSucceeded: (() -> Void)?
 
     /// Нормализует вставленный токен: убирает Bearer/кавычки и разворачивает
     /// localStorage-обёртку `{"value":"...","__version":"0"}` (её копирует DevTools).
@@ -225,40 +183,6 @@ final class AppModel: ObservableObject {
             }
         }
         NSLog("[DeepSeekMeter] token shape: \(info)")
-    }
-
-    /// Сохраняет новый платформенный Token и сразу проверяет его; возвращает успех
-    @discardableResult
-    func savePlatformToken(_ token: String) async -> Bool {
-        let trimmed = Self.normalizeToken(token)
-        guard !trimmed.isEmpty else {
-            usageError = PlatformError.emptyToken.message
-            return false
-        }
-        if trimmed.hasPrefix("sk-") {
-            usageError = "Похоже, это API-ключ (sk-…). Нужен userToken со страницы platform.deepseek.com: DevTools → Application → Local Storage → userToken → value (строка, начинающаяся на eyJ…)"
-            return false
-        }
-        Self.logTokenShape(trimmed)
-        do {
-            let user = try await platformService.fetchCurrentUser(token: trimmed)
-            settings.platformToken = trimmed
-            settings.platformUserName = user.email
-            currency = user.currency
-            usageError = nil
-            platformTokenExpired = false
-            await fetchUsage()
-            await fetchBalance()
-            return usageError == nil && lastError == nil
-        } catch {
-            let message = (error as? PlatformError)?.message ?? error.localizedDescription
-            NSLog("[DeepSeekMeter] savePlatformToken failed: \(message)")
-            usageError = message
-            if case PlatformError.api(let code, _) = error, code == 40002 || code == 40003 {
-                platformTokenExpired = true
-            }
-            return false
-        }
     }
 
     func clearPlatformToken() {

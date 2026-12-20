@@ -61,6 +61,7 @@ import kotlin.math.max
 @Composable
 fun HomeScreen(state: AppModel.State, controller: AppController, onLogin: () -> Unit) {
     var trendMetric by remember { mutableStateOf(TrendMetric.OUTPUT) }
+    val apiKeyMode = state.token?.trim()?.startsWith("sk-") == true
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         when (state.status) {
@@ -72,8 +73,10 @@ fun HomeScreen(state: AppModel.State, controller: AppController, onLogin: () -> 
                 BalanceHero(state)
                 Spacer(Modifier.height(16.dp))
                 UsageSection(state)
-                Spacer(Modifier.height(16.dp))
-                TrendSection(state, trendMetric, onMetricChange = { trendMetric = it })
+                if (!apiKeyMode) {
+                    Spacer(Modifier.height(16.dp))
+                    TrendSection(state, trendMetric, onMetricChange = { trendMetric = it })
+                }
                 if (state.status == DataStatus.STALE) {
                     Spacer(Modifier.height(12.dp))
                     Text("Данные могли устареть (ошибка обновления, показаны старые данные)", color = Color(0xFFB26A00), fontSize = 12.sp)
@@ -197,9 +200,16 @@ private fun HeroMiniStat(title: String, value: Double?, currency: String) {
 @Composable
 private fun UsageSection(state: AppModel.State) {
     val usage = state.monthUsage
+    val apiKeyMode = state.token?.trim()?.startsWith("sk-") == true
     Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            if (usage != null) {
+            if (apiKeyMode) {
+                Text(
+                    "Режим API-ключа: официальный API отдаёт только баланс. История расходов и токенов недоступна.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            } else if (usage != null) {
                 val symbol = currencySymbol(state.currency)
                 Row {
                     Text(
@@ -244,7 +254,7 @@ private fun UsageSection(state: AppModel.State) {
                     Text("Загрузка расхода…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
             } else {
-                Text("Войдите, чтобы видеть баланс и расход", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text("Введите API-ключ, чтобы видеть баланс", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
         }
     }
@@ -370,11 +380,11 @@ private fun LoginCard(onLogin: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🐳", fontSize = 40.sp)
             Spacer(Modifier.height(8.dp))
-            Text("Войдите, чтобы видеть баланс и расход", fontWeight = FontWeight.SemiBold)
+            Text("Введите API-ключ DeepSeek (sk-…), чтобы видеть баланс", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text("Встроенная официальная страница входа: войдите один раз — сессия сохранится автоматически", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text("Ключ создаётся в DeepSeek Platform → API keys; данные — с официального api.deepseek.com", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onLogin) { Text("Войти") }
+            Button(onClick = onLogin) { Text("Ввести API-ключ") }
         }
     }
 }
@@ -385,11 +395,11 @@ private fun ExpiredCard(onLogin: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("⚠️", fontSize = 40.sp)
             Spacer(Modifier.height(8.dp))
-            Text("Сессия истекла, войдите снова", fontWeight = FontWeight.SemiBold)
+            Text("API-ключ недействителен", fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
-            Text("Токен платформы недействителен или истёк", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            Text("Проверьте ключ в настройках DeepSeek Platform", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onLogin) { Text("Войти снова") }
+            Button(onClick = onLogin) { Text("Изменить API-ключ") }
         }
     }
 }

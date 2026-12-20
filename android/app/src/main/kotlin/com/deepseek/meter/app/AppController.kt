@@ -31,10 +31,6 @@ class AppController(context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("deepseek_meter_settings", Context.MODE_PRIVATE)
 
-    init {
-        WafCookie.load(context)
-    }
-
     private val _state = mutableStateOf<AppModel.State?>(null)
 
     private val appModel: AppModel = AppModel(

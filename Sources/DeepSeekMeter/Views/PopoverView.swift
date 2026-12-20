@@ -17,7 +17,6 @@ struct PopoverView: View {
                 header
                 balanceSection
                 usageSection
-                tokenTrendSection
                 if let error = model.lastError {
                     errorBanner(error)
                 }
@@ -131,7 +130,17 @@ struct PopoverView: View {
 
     private var usageSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.platformTokenExpired {
+            if model.isApiKeyMode {
+                HStack(spacing: 6) {
+                    Image(systemName: "key.fill")
+                        .foregroundStyle(.secondary)
+                    Text("Режим API-ключа: официальный API отдаёт только баланс. История расходов и токенов недоступна.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+            } else if model.platformTokenExpired {
                 // Token 过期最优先：不能被已有 monthUsage 遮住
                 expiredOrErrorPrompt
             } else if let usage = model.monthUsage {
@@ -192,15 +201,15 @@ struct PopoverView: View {
             HStack(spacing: 6) {
                 Image(systemName: "person.badge.key")
                     .foregroundStyle(.secondary)
-                Text("Войдите, чтобы видеть баланс и расход")
+                Text("Введите API-ключ, чтобы видеть баланс")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             Button {
-                model.beginPlatformLogin()
+                showTokenInput = true
             } label: {
-                Label("Войти", systemImage: "arrow.right.circle")
+                Label("Ввести API-ключ", systemImage: "key.fill")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
@@ -212,16 +221,16 @@ struct PopoverView: View {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Text(model.platformTokenExpired ? "Сессия истекла, войдите снова" : (model.usageError ?? "Не удалось получить расход"))
+                Text(model.platformTokenExpired ? "API-ключ недействителен" : (model.usageError ?? "Ошибка получения расхода"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             Button {
-                model.beginPlatformLogin()
+                showTokenInput = true
             } label: {
-                Label("Войти снова", systemImage: "arrow.clockwise.circle")
+                Label("Изменить API-ключ", systemImage: "key.fill")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -322,10 +331,7 @@ struct PopoverView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Токен") { showTokenInput.toggle() }
-                        .buttonStyle(.link)
-                        .controlSize(.small)
-                    Button("Войти") { model.beginPlatformLogin() }
+                    Button("Ввести ключ") { showTokenInput.toggle() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                 } else {
@@ -339,10 +345,7 @@ struct PopoverView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button("Токен") { showTokenInput.toggle() }
-                        .buttonStyle(.link)
-                        .controlSize(.small)
-                    Button("Войти снова") { model.beginPlatformLogin() }
+                    Button("Изменить ключ") { showTokenInput.toggle() }
                         .buttonStyle(.link)
                         .controlSize(.small)
                 }
@@ -350,12 +353,12 @@ struct PopoverView: View {
 
             if showTokenInput {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Вставьте токен userToken из localStorage на platform.deepseek.com (DevTools → Application → Local Storage)")
+                    Text("Вставьте API-ключ DeepSeek (sk-…)")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        SecureField("Токен платформы", text: $manualToken)
+                        SecureField("API-ключ или токен платформы", text: $manualToken)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
                         Button("Вставить") {

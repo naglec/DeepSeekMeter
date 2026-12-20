@@ -123,11 +123,11 @@ fun SettingsScreen(state: AppModel.State, controller: AppController, onLogin: ()
                 }
                 Row {
                     if (state.status == DataStatus.NOT_LOGGED_IN) {
-                        Button(onClick = onLogin) { Text("Войти") }
+                        Button(onClick = onLogin) { Text("Ввести API-ключ") }
                     } else {
-                        OutlinedButton(onClick = onLogin) { Text("Войти снова") }
+                        OutlinedButton(onClick = onLogin) { Text("Изменить API-ключ") }
                         Spacer(Modifier.width(12.dp))
-                        Button(onClick = { controller.clearToken() }) { Text("Выйти из аккаунта") }
+                        Button(onClick = { controller.clearToken() }) { Text("Удалить ключ") }
                     }
                 }
             }

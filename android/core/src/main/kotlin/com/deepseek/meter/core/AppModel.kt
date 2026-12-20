@@ -137,6 +137,10 @@ class AppModel(
             publish(state.copy(monthUsage = null, usageError = null))
             return
         }
+        if (platformService.isApiKey(token)) {
+            publish(state.copy(monthUsage = null, usageError = null, tokenExpired = false))
+            return
+        }
         try {
             val cal = Calendar.getInstance(MonthUsage.PLATFORM_TIME_ZONE)
             cal.set(Calendar.DAY_OF_MONTH, 1)
