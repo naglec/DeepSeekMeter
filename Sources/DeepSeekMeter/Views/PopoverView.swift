@@ -285,7 +285,57 @@ struct PopoverView: View {
                         .controlSize(.small)
                 }
             }
+
+            HStack(spacing: 8) {
+                Text("Строка")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 58, alignment: .leading)
+                Toggle("", isOn: menuBarTextBinding)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Text("баланс в строке меню")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Text("Виджет")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 58, alignment: .leading)
+                Toggle("", isOn: desktopWidgetBinding)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Text("на рабочем столе")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                Spacer()
+            }
         }
+    }
+
+    private var menuBarTextBinding: Binding<Bool> {
+        Binding(
+            get: { model.settings.showMenuBarText },
+            set: {
+                model.settings.showMenuBarText = $0
+                model.objectWillChange.send()
+            }
+        )
+    }
+
+    private var desktopWidgetBinding: Binding<Bool> {
+        Binding(
+            get: { model.settings.showDesktopWidget },
+            set: {
+                model.settings.showDesktopWidget = $0
+                model.objectWillChange.send()
+            }
+        )
     }
 
     private var intervalBinding: Binding<TimeInterval> {

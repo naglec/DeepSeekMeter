@@ -5,10 +5,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = SettingsStore()
     private lazy var model = AppModel(settings: settings)
     private var statusController: StatusItemController?
+    private var widgetController: DesktopWidgetController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = StatusItemController(model: model)
         statusController = controller
+        widgetController = DesktopWidgetController(model: model, settings: settings)
         model.startPolling()
 
         // 首次使用：自动弹出悬浮窗引导登录

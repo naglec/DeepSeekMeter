@@ -26,6 +26,14 @@ final class SettingsStore: ObservableObject {
             applyLaunchAtLogin(launchAtLogin)
         }
     }
+    /// Показывать сумму баланса в строке меню (иконка остаётся всегда).
+    @Published var showMenuBarText: Bool {
+        didSet { UserDefaults.standard.set(showMenuBarText, forKey: Keys.showMenuBarText) }
+    }
+    /// Плавающий виджет баланса на рабочем столе.
+    @Published var showDesktopWidget: Bool {
+        didSet { UserDefaults.standard.set(showDesktopWidget, forKey: Keys.showDesktopWidget) }
+    }
 
     /// 可选的刷新间隔（秒）
     static let intervalOptions: [TimeInterval] = [15, 30, 60, 300, 600]
@@ -35,6 +43,8 @@ final class SettingsStore: ObservableObject {
         static let platformUserName = "settings.platformUserName"
         static let refreshInterval = "settings.refreshInterval"
         static let launchAtLogin = "settings.launchAtLogin"
+        static let showMenuBarText = "settings.showMenuBarText"
+        static let showDesktopWidget = "settings.showDesktopWidget"
     }
 
     init() {
@@ -46,6 +56,10 @@ final class SettingsStore: ObservableObject {
         // 刷新间隔只接受项目已有合法选项，损坏/非法值回退 1 分钟
         refreshInterval = Self.intervalOptions.contains(saved) ? saved : 60
         launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
+        showMenuBarText = defaults.object(forKey: Keys.showMenuBarText) == nil
+            ? true
+            : defaults.bool(forKey: Keys.showMenuBarText)
+        showDesktopWidget = defaults.bool(forKey: Keys.showDesktopWidget)
 
         // 一次性迁移：旧版本把 Token 存在钥匙串（ad-hoc 签名导致每次启动都要密码授权）
         // 迁到 UserDefaults 后删除钥匙串条目，此后不再访问钥匙串

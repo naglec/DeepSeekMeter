@@ -52,6 +52,11 @@ final class StatusItemController: NSObject {
                 }
             }
             .store(in: &cancellables)
+        model.settings.objectWillChange
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.render() }
+            }
+            .store(in: &cancellables)
 
         render()
     }
@@ -87,7 +92,8 @@ final class StatusItemController: NSObject {
     func render() {
         guard let button = statusItem.button else { return }
         let model = self.model
-        button.attributedTitle = Self.attributedTitle(for: model)
+        let showText = model?.settings.showMenuBarText ?? true
+        button.attributedTitle = showText ? Self.attributedTitle(for: model) : NSAttributedString(string: "")
         button.image = Self.icon(for: model)
         button.toolTip = Self.tooltip(for: model)
     }
