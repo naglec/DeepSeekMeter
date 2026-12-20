@@ -79,7 +79,7 @@ final class StatusItemController: NSObject {
     func showPopover() {
         guard let button = statusItem.button else { return }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        NSApp.activate() // 让输入框可编辑
+        NSApp.activate(ignoringOtherApps: true) // 让输入框可编辑 и Cmd+V работал
     }
 
     // MARK: - 菜单栏渲染

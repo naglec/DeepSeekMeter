@@ -354,9 +354,18 @@ struct PopoverView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
-                    SecureField("Токен платформы", text: $manualToken)
-                        .textFieldStyle(.roundedBorder)
+                    HStack(spacing: 6) {
+                        SecureField("Токен платформы", text: $manualToken)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.small)
+                        Button("Вставить") {
+                            if let text = NSPasteboard.general.string(forType: .string) {
+                                manualToken = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        }
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
+                    }
                     HStack(spacing: 8) {
                         Button(tokenSaving ? "Проверка…" : "Сохранить") {
                             let token = manualToken
