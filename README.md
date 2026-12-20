@@ -31,23 +31,34 @@
 - **Android**: уведомления о низком балансе, фоновое обновление, автозапуск не требуется.
 - Повторная проверка ключа при ошибке, понятные сообщения об ошибках.
 
+## Скачать
+
+Готовые сборки — в разделе [Releases](https://github.com/naglec/DeepSeekMeter/releases/tag/v0.3.1-ru):
+
+| Платформа | Файл |
+| :--- | :--- |
+| macOS 14+ | [DeepSeekMeter-0.3.1-ru-macOS.zip](https://github.com/naglec/DeepSeekMeter/releases/download/v0.3.1-ru/DeepSeekMeter-0.3.1-ru-macOS.zip) |
+| Android 8.0+ | [DeepSeekMeter-0.3.1-ru-android.apk](https://github.com/naglec/DeepSeekMeter/releases/download/v0.3.1-ru/DeepSeekMeter-0.3.1-ru-android.apk) |
+| Контрольные суммы | [SHA256SUMS.txt](https://github.com/naglec/DeepSeekMeter/releases/download/v0.3.1-ru/SHA256SUMS.txt) |
+
 ## Установка
 
 ### macOS
 
-1. Скачайте `DeepSeekMeter.app` (или соберите сами, см. ниже).
-2. При первом запуске: правый клик → «Открыть» (сборка подписана ad-hoc).
-3. Иконка в строке меню → «Ввести ключ» → «Вставить» → «Сохранить».
+1. Скачайте `DeepSeekMeter-0.3.1-ru-macOS.zip` и распакуйте.
+2. Перетащите `DeepSeekMeter.app` в `/Applications`.
+3. При первом запуске: правый клик → «Открыть» (сборка подписана ad-hoc).
+4. Иконка в строке меню → «Ввести ключ» → «Вставить» → «Сохранить».
 
 API-ключ создаётся в [DeepSeek Platform](https://platform.deepseek.com/) → API keys.
 
 ### Android
 
-```bash
-adb install app-release.apk
-```
+Скачайте `DeepSeekMeter-0.3.1-ru-android.apk` и установите вручную либо:
 
-Или установите APK вручную (разрешив установку из неизвестных источников).
+```bash
+adb install DeepSeekMeter-0.3.1-ru-android.apk
+```
 
 ## Сборка из исходников
 
