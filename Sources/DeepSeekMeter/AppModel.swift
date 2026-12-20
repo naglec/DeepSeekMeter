@@ -186,10 +186,29 @@ final class AppModel: ObservableObject {
     /// 登录成功回调（由 AppDelegate 设置，用于弹回悬浮窗）
     var onLoginSucceeded: (() -> Void)?
 
-    /// 保存新的平台 Token 并立即校验；返回是否成功
+    /// Нормализует вставленный токен: убирает Bearer/кавычки и разворачивает
+    /// localStorage-обёртку `{"value":"...","__version":"0"}` (её копирует DevTools).
+    private static func normalizeToken(_ raw: String) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.lowercased().hasPrefix("bearer ") {
+            t = String(t.dropFirst(7)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if t.count >= 2, t.hasPrefix("\""), t.hasSuffix("\"") {
+            t = String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        for _ in 0..<3 {
+            guard let data = t.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let v = obj["value"] as? String, !v.isEmpty else { break }
+            t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return t
+    }
+
+    /// Сохраняет новый платформенный Token и сразу проверяет его; возвращает успех
     @discardableResult
     func savePlatformToken(_ token: String) async -> Bool {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.normalizeToken(token)
         guard !trimmed.isEmpty else {
             usageError = PlatformError.emptyToken.message
             return false
@@ -205,7 +224,9 @@ final class AppModel: ObservableObject {
             await fetchBalance()
             return usageError == nil && lastError == nil
         } catch {
-            usageError = (error as? PlatformError)?.message ?? error.localizedDescription
+            let message = (error as? PlatformError)?.message ?? error.localizedDescription
+            NSLog("[DeepSeekMeter] savePlatformToken failed: \(message)")
+            usageError = message
             if case PlatformError.api(let code, _) = error, code == 40002 || code == 40003 {
                 platformTokenExpired = true
             }

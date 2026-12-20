@@ -169,12 +169,15 @@ struct PlatformService {
         }
 
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            NSLog("[DeepSeekMeter] API \(path): HTTP \(http.statusCode)")
             throw PlatformError.http(http.statusCode)
         }
 
         do {
             return try Self.decoder.decode(T.self, from: data)
         } catch {
+            let body = String(data: data.prefix(300), encoding: .utf8) ?? ""
+            NSLog("[DeepSeekMeter] API \(path): decode error \(error.localizedDescription); body=\(body)")
             throw PlatformError.decoding(error.localizedDescription)
         }
     }
